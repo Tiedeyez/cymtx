@@ -145,16 +145,16 @@ private:
 // moment of a beat (`flash`).
 class SandPlate : public QQuickPaintedItem {
     Q_OBJECT
-    Q_PROPERTY(QObject *spectrum READ spectrum WRITE setSpectrum NOTIFY changed)
-    Q_PROPERTY(QStringList palette READ palette WRITE setPalette NOTIFY changed)
-    Q_PROPERTY(bool vivid READ vivid WRITE setVivid NOTIFY changed)
-    Q_PROPERTY(double strength READ strength WRITE setStrength NOTIFY changed)
-    Q_PROPERTY(double flash READ flash WRITE setFlash NOTIFY changed)
+    Q_PROPERTY(QObject *spectrum READ spectrum WRITE setSpectrum NOTIFY spectrumChanged)
+    Q_PROPERTY(QStringList palette READ palette WRITE setPalette NOTIFY paletteChanged)
+    Q_PROPERTY(bool vivid READ vivid WRITE setVivid NOTIFY vividChanged)
+    Q_PROPERTY(double strength READ strength WRITE setStrength NOTIFY strengthChanged)
+    Q_PROPERTY(double flash READ flash WRITE setFlash NOTIFY flashChanged)
     // The plate's centre and radius, in cells.
-    Q_PROPERTY(QPointF centre READ centre WRITE setCentre NOTIFY changed)
-    Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY changed)
-    Q_PROPERTY(int grains READ grains WRITE setGrains NOTIFY changed)
-    Q_PROPERTY(int fold READ fold NOTIFY changed)
+    Q_PROPERTY(QPointF centre READ centre WRITE setCentre NOTIFY centreChanged)
+    Q_PROPERTY(double radius READ radius WRITE setRadius NOTIFY radiusChanged)
+    Q_PROPERTY(int grains READ grains WRITE setGrains NOTIFY grainsChanged)
+    Q_PROPERTY(int fold READ fold NOTIFY foldChanged)
 
 public:
     explicit SandPlate(QQuickItem *parent = nullptr);
@@ -189,7 +189,15 @@ public:
     Plate::Sand &sand() { return m_sand; }
 
 signals:
-    void changed();
+    void spectrumChanged();
+    void paletteChanged();
+    void vividChanged();
+    void strengthChanged();
+    void flashChanged();
+    void centreChanged();
+    void radiusChanged();
+    void grainsChanged();
+    void foldChanged();
 
 private:
     void ensureSize();

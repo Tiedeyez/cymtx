@@ -435,7 +435,7 @@ void SandPlate::setSpectrum(QObject *spectrum) {
     if (s == m_spectrum)
         return;
     m_spectrum = s;
-    emit changed();
+    emit spectrumChanged();
 }
 
 void SandPlate::setPalette(const QStringList &palette) {
@@ -444,7 +444,7 @@ void SandPlate::setPalette(const QStringList &palette) {
     m_paletteNames = palette;
     for (size_t i = 0; i < m_palette.size(); ++i)
         m_palette[i] = QColor(palette.value(int(i), palette.value(0, "#FFD60A")));
-    emit changed();
+    emit paletteChanged();
     render();
 }
 
@@ -452,7 +452,7 @@ void SandPlate::setVivid(bool vivid) {
     if (vivid == m_vivid)
         return;
     m_vivid = vivid;
-    emit changed();
+    emit vividChanged();
     render();
 }
 
@@ -460,7 +460,7 @@ void SandPlate::setStrength(double strength) {
     if (qFuzzyCompare(strength + 1, m_strength + 1))
         return;
     m_strength = strength;
-    emit changed();
+    emit strengthChanged();
     render();
 }
 
@@ -468,7 +468,7 @@ void SandPlate::setFlash(double flash) {
     if (qFuzzyCompare(flash + 1, m_flash + 1))
         return;
     m_flash = flash;
-    emit changed();
+    emit flashChanged();
 }
 
 void SandPlate::setCentre(const QPointF &centre) {
@@ -476,7 +476,7 @@ void SandPlate::setCentre(const QPointF &centre) {
         return;
     m_centre = centre;
     m_cellsStale = true;
-    emit changed();
+    emit centreChanged();
     render();
 }
 
@@ -486,7 +486,7 @@ void SandPlate::setRadius(double radius) {
         return;
     m_radius = radius;
     m_cellsStale = true;
-    emit changed();
+    emit radiusChanged();
     render();
 }
 
@@ -494,7 +494,7 @@ void SandPlate::setGrains(int grains) {
     if (grains == int(m_sand.grains().size()))
         return;
     m_sand.setGrains(grains);
-    emit changed();
+    emit grainsChanged();
     render();
 }
 
@@ -509,7 +509,7 @@ void SandPlate::setSong(const QString &path, const QString &title) {
         return;
     m_sand.setFold(fold);
     m_cellsStale = true;
-    emit changed();
+    emit foldChanged();
     render();
 }
 
