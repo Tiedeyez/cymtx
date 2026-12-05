@@ -3,7 +3,7 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
-## Unreleased
+## 1.2.0 (2026-12-05)
 
 - **Ask my agent.** The Library Doctor page has a button for each coding
   agent on your computer (Claude Code, OpenCode, Codex). It installs the
@@ -18,6 +18,15 @@ notes on its GitHub release page as well.
   own; and a `.haloignore` file is renamed `.cymtxignore` when a scan meets
   it. The `halo` command and the plugin id `tiedeyez.halo` stay, so key
   bindings and plugin updates keep working.
+- **Spanish and Danish everywhere.** 134 lines added since 1.0 (the first
+  run, the Library Doctor's newer pages, Siege, the deck controls) showed
+  in English; every one is translated now. English counts read properly
+  too ("1 tag", not "1 tag(s)"). The tests now fail if a line is ever left
+  untranslated.
+- **The decks say CYMTX.** The Turntable and Hologram decks were still
+  lettered HALO; both are rendered again with the new name.
+- **Cymatics starts quietly.** The Cymatics visual no longer logs a
+  "binding loop" warning when it starts.
 
 ## 1.1.0 (2026-11-27)
 

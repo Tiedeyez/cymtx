@@ -37,7 +37,7 @@
 #include "visual.h"
 #include "visualizers.h"
 
-static constexpr const char *Version = "1.1.0";
+static constexpr const char *Version = "1.2.0";
 
 int main(int argc, char *argv[]) {
     // CymtX was Halo: the first start takes over what Halo kept, then clears
