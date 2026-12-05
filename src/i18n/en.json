@@ -9,8 +9,6 @@
   "Title": "",
   "Sort albums": "",
   "Play %1": "",
-  "No albums match “%1”.": "",
-  "No music found in %1. Put music there, list more folders in ~/.config/cymtx/folders, or drop files on this window.": "",
   "Back to albums (Esc)": "",
   "%n songs": {
     "one": "%n song",
@@ -36,7 +34,6 @@
   "Play the selected song next": "",
   "Add the selected song to the queue": "",
   "Search": "",
-  "Albums, Songs, Queue, Moments, Most played": "",
   "Now Playing, full window": "",
   "Save a moment at this second": "",
   "Jump to the previous or next moment": "",
@@ -44,7 +41,6 @@
   "Drift: keep playing similar music": "",
   "Shuffle, repeat": "",
   "Sleep timer": "",
-  "Switch the visual, calm the motion": "",
   "Undo and redo queue changes": "",
   "Look for new music": "",
   "Show or hide this sheet": "",
@@ -62,7 +58,6 @@
   "Moments": "",
   "Press M while a song plays to pin that second. Moments show as ticks on the seek bar; [ and ] jump between them.": "",
   "Forget this moment (Delete)": "",
-  "No moments yet.": "",
   "Open Now Playing": "",
   "Nothing playing": "",
   "Pick an album, or drop music here": "",
@@ -98,7 +93,6 @@
   "Blending from the last song": "",
   "Blends in %1": "",
   "Up next": "",
-  "V switches the visual · C calms the motion": "",
   "Queue": "",
   "Clear": "",
   "Drift adds songs from your library when the queue runs out, close in tempo and loudness to what's playing. They are marked with a wave.": "",
@@ -107,7 +101,6 @@
   "The queue is empty. Play an album, or select songs and press A to add them.": "",
   "Enter plays · Delete removes · Alt+Up/Down moves · Ctrl+Z undoes": "",
   "Position": "",
-  "Search  /": "",
   "Search the library": "",
   "Reading your music: %1 files": "",
   "%n albums": {
@@ -179,10 +172,6 @@
   "Press M while a song plays to pin that second.": "",
   "%1 percent": "",
   "Working": "",
-  "%n files so far. Albums appear when the first pass is done.": {
-    "one": "%n file so far. Albums appear when the first pass is done.",
-    "other": "%n files so far. Albums appear when the first pass is done."
-  },
   ", . earlier or later": "",
   ".lrc file": "",
   "Asking lrclib.net, the free lyrics database.": "",
@@ -236,22 +225,16 @@
   "Undo last fix (U)": "",
   "Checking…": "",
   "Check again": "",
-  "Checks your songs' tags on this computer and proposes fixes from the tags, file names and folders. Nothing is written until you say so, and every fix can be undone. Duplicates are only pointed out.": "",
   "Reading your tags": "",
   "Nothing to fix": "",
   "Every song's tags, in the background.": "",
   "Every tag CymtX can check looks right.": "",
-  "Fix all": "",
   "Fix": "",
   "Also at: %1": "",
   "Nothing on this computer says what it should be.": "",
   "(empty)": "",
   "%1 changed since the scan; scan again.": "",
   "Couldn't write %1.": "",
-  "Fixed %n tag(s). U in the Doctor undoes the last.": {
-    "one": "Fixed %n tag. U in the Doctor undoes the last.",
-    "other": "Fixed %n tags. U in the Doctor undoes the last."
-  },
   "%1 changed since the fix; not undone.": "",
   "Albums, Songs, Queue, Moments, Most played, Lost & Found, Library Doctor": "",
   "Album": "",
@@ -279,5 +262,33 @@
   "Copy the request": "",
   "Copy a request for my agent": "",
   "Opens %1 in a terminal with a request to fix what is left": "",
-  "Copies the request to paste into a coding agent": ""
+  "Copies the request to paste into a coding agent": "",
+  "%n files so far. Albums appear when CymtX has read them all.": {
+    "one": "%n file so far. Albums appear when CymtX has read them all.",
+    "other": "%n files so far. Albums appear when CymtX has read them all."
+  },
+  "Added %n songs to %1": {
+    "one": "Added %n song to %1",
+    "other": "Added %n songs to %1"
+  },
+  "%n missing": {
+    "one": "%n missing",
+    "other": "%n missing"
+  },
+  "%n songs match right now": {
+    "one": "%n song matches right now",
+    "other": "%n songs match right now"
+  },
+  "Fixed %n tag(s). U in the Doctor undoes them.": {
+    "one": "Fixed %n tag. U in the Doctor undoes it.",
+    "other": "Fixed %n tags. U in the Doctor undoes them."
+  },
+  "%n file(s) changed since the fix; not undone.": {
+    "one": "%n file changed since the fix; not undone.",
+    "other": "%n files changed since the fix; not undone."
+  },
+  "Undid %n fix(es).": {
+    "one": "Undid %n fix.",
+    "other": "Undid %n fixes."
+  }
 }
