@@ -1,4 +1,4 @@
-# Halo's turntable, built from code in Blender (5.x) so the art can be
+# CymtX's turntable, built from code in Blender (5.x) so the art can be
 # rebuilt, changed and reviewed like the rest of the source.
 #
 #   blender -b -P turntable.py -- --out DIR [--preview] [--samples N] [--size PX]
@@ -9,7 +9,7 @@
 #
 # An original design (not a copy of any real deck): a dark anodised plinth
 # with chamfered edges, a machined platter with strobe dots, a straight
-# tonearm with an angled headshell, and Halo's own touch, a light ring round
+# tonearm with an angled headshell, and its own touch, a light ring round
 # the platter. Units are metres, at real size (a 12" record is 0.3048 m).
 
 import math
@@ -25,7 +25,7 @@ def arg(name, default=None):
     return argv[argv.index(name) + 1] if name in argv else default
 
 
-OUT = arg("--out", "/tmp/halo-turntable")
+OUT = arg("--out", "/tmp/cymtx-turntable")
 PREVIEW = "--preview" in argv
 SAMPLES = int(arg("--samples", "96"))
 SIZE = int(arg("--size", "1024"))
@@ -421,14 +421,14 @@ def build_controls(M):
     smooth(cap)
     for k in range(5):
         box("Pitch rib", (0.016, 0.0007, 0.0005), (fx, fy - 0.0095 + k * 0.0018, TOP + 0.0102), M["black"])
-    # Screws at the plate's corners and the HALO wordmark, engraved-look.
+    # Screws at the plate's corners and the CYMTX wordmark, engraved-look.
     for sx in (-1, 1):
         for sy in (-1, 1):
             s = cyl("Plate screw", 0.0028, 0.001, (sx * (w / 2 - 0.012), sy * (d / 2 - 0.012), TOP + 0.0004), 32, M["satin"])
-    bpy.ops.object.text_add(location=(0.05, d / 2 - 0.026, TOP + 0.0002))   # back edge, between record and arm
+    bpy.ops.object.text_add(location=(0.038, d / 2 - 0.026, TOP + 0.0002))   # back edge, between record and arm
     t = bpy.context.active_object
     t.name = "Wordmark"
-    t.data.body = "HALO"
+    t.data.body = "CYMTX"
     t.data.size = 0.012
     t.data.extrude = 0.0002
     t.data.space_character = 1.6
