@@ -720,5 +720,9 @@
   "Saved. Next: download Soloist from Spotify; your key goes to it then.": "Guardado. Ahora: descarga Soloist de Spotify; tu clave se le entrega entonces.",
   "Soloist keeps your key now; CymtX doesn't. Next: pair it with your Spotify account.": "Ahora Soloist guarda tu clave; CymtX no. Ahora: emparéjalo con tu cuenta de Spotify.",
   "This Soloist can't take your key privately. Download Soloist again for version 1.4.0 or later; CymtX won't put your key on a command line.": "Este Soloist no puede recibir tu clave en privado. Vuelve a descargar Soloist para tener la versión 1.4.0 o posterior; CymtX no pondrá tu clave en una línea de órdenes.",
-  "Save your client ID, download Soloist, and give it your key first.": "Guarda tu client ID, descarga Soloist y dale tu clave primero."
+  "Save your client ID, download Soloist, and give it your key first.": "Guarda tu client ID, descarga Soloist y dale tu clave primero.",
+  "Phone (the phone remote)": "Móvil (el mando del móvil)",
+  "ffmpeg is missing, so CymtX can't play on the phone.": "Falta ffmpeg, así que CymtX no puede sonar en el móvil.",
+  "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg no arrancó, así que CymtX no puede sonar en el móvil.",
+  "The phone stream's encoder stopped.": "El codificador del sonido para el móvil se detuvo."
 }

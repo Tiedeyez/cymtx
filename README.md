@@ -249,7 +249,8 @@ and the visuals included) unless it says otherwise. See
 - **Phone remote**. A small page for your phone with what is playing,
   play/pause, skip, seek, volume and the queue. It stays on this computer
   until you share it to your tailnet, and needs its own secret link even
-  then.
+  then. **Play on this phone** makes the phone the speaker: the same mix,
+  about two seconds behind, with lock screen controls.
 - **Sound panel**: choose the output (remembered; it comes back when the
   device does), mono for one earbud, and speed from 0.5x to 2x with the
   pitch kept.

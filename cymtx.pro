@@ -29,7 +29,7 @@ HEADERS += \
     src/translator.h \
     src/lyrics.h \
     src/playlists.h \
-    src/net.h src/relay.h src/sources.h src/radio.h src/podcasts.h src/servers.h src/follow.h src/capture.h src/websocket.h src/spotify.h src/phoneremote.h
+    src/net.h src/relay.h src/sources.h src/radio.h src/podcasts.h src/servers.h src/follow.h src/capture.h src/websocket.h src/spotify.h src/phoneremote.h src/phoneaudio.h
 
 SOURCES += \
     src/doctor.cpp \
@@ -52,7 +52,7 @@ SOURCES += \
     src/translator.cpp \
     src/lyrics.cpp \
     src/playlists.cpp \
-    src/net.cpp src/relay.cpp src/sources.cpp src/radio.cpp src/podcasts.cpp src/servers.cpp src/follow.cpp src/capture.cpp src/websocket.cpp src/spotify.cpp src/phoneremote.cpp
+    src/net.cpp src/relay.cpp src/sources.cpp src/radio.cpp src/podcasts.cpp src/servers.cpp src/follow.cpp src/capture.cpp src/websocket.cpp src/spotify.cpp src/phoneremote.cpp src/phoneaudio.cpp
 
 RESOURCES += src/resources.qrc
 # The Turntable visual's layers (tools/turntable-layers writes them).

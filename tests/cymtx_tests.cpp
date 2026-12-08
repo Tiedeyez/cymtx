@@ -39,6 +39,7 @@
 #include "spotify.h"
 #include "websocket.h"
 #include "phoneremote.h"
+#include "audiooutput.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -4628,6 +4629,85 @@ private slots:
         QCOMPARE(get(old + "/").status, 404);
         QCOMPARE(QFileInfo(config.filePath("phone.json")).permissions() & (QFile::ReadGroup | QFile::ReadOther),
                  QFileDevice::Permissions());
+    }
+
+    void thePhoneCanBeTheOutput() {
+        QTemporaryDir config, state, cache, music;
+        const QString song = music.filePath("Tone.wav");
+        std::vector<float> tone(48000 * 8);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone[i] = 0.3f * float(std::sin(2 * M_PI * 440 * double(i) / 48000));
+        writeWav(song, tone);
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        PhoneRemote phone(&player, config.path());
+        AudioOutput audio(&player.engine(), state.path());
+        phone.setAudio(&audio);
+        // Listed only while the phone remote is on.
+        auto listed = [&] {
+            for (const QVariant &o : audio.outputs())
+                if (o.toMap().value("id").toString() == QLatin1String(AudioOutput::Phone))
+                    return true;
+            return false;
+        };
+        QVERIFY(!listed());
+        QVERIFY(!audio.command({"phone"}).value("ok").toBool());
+        phone.setEnabled(true);
+        QVERIFY(listed());
+        QVERIFY(audio.command({"phone"}).value("ok").toBool());
+        QVERIFY(audio.onPhone());
+        QCOMPARE(audio.current(), QString("Phone"));
+
+        auto open = [&](const QString &token) {
+            auto *s = new QTcpSocket;
+            s->connectToHost(QHostAddress::LocalHost, phone.port());
+            s->waitForConnected(2000);
+            s->write("GET /" + token.toUtf8() + "/listen.mp3 HTTP/1.1\r\nHost: x\r\n\r\n");
+            return s;
+        };
+        // A wrong token hears nothing.
+        QTcpSocket *stranger = open("nope");
+        QTRY_VERIFY_WITH_TIMEOUT(stranger->bytesAvailable() > 0 || stranger->state() != QAbstractSocket::ConnectedState, 3000);
+        QVERIFY(stranger->readAll().startsWith("HTTP/1.1 404"));
+        delete stranger;
+
+        QTcpSocket *ear = open(phone.token());
+        QTRY_COMPARE_WITH_TIMEOUT(phone.listeners(), 1, 3000);
+        player.playPaths({song});
+        player.setVolume(1);
+        QByteArray heard;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 2000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+            heard += ear->readAll();
+        }
+        const int body = heard.indexOf("\r\n\r\n");
+        QVERIFY(body > 0);
+        QVERIFY(heard.left(body).contains("Content-Type: audio/mpeg"));
+        const QByteArray mp3 = heard.mid(body + 4);
+        // Real time at 256 kbit/s: about 32 kB a second, not a burst.
+        QVERIFY2(mp3.size() > 30000 && mp3.size() < 120000, QByteArray::number(mp3.size()));
+        QCOMPARE(uchar(mp3[0]), uchar(0xFF));  // an MP3 frame, no ID3 tag
+        // The engine is rendered by the phone's clock: the song moves on.
+        QVERIFY(player.position() > 1.0 && player.position() < 3.5);
+
+        // Turning the phone remote off brings the sound back here (silently:
+        // a test never plays through the speakers) and drops the listener.
+        player.setVolume(0);
+        player.pause();
+        phone.setEnabled(false);
+        QVERIFY(!audio.onPhone());
+        QVERIFY(!listed());
+        QTRY_VERIFY_WITH_TIMEOUT(ear->state() != QAbstractSocket::ConnectedState, 3000);
+        delete ear;
+        // Never remembered: the next start is on the computer.
+        QFile saved(state.filePath("output.json"));
+        if (saved.open(QIODevice::ReadOnly))
+            QVERIFY(!saved.readAll().contains("phone"));
     }
 
     void flowtunesTunesHaveAnArtist() {

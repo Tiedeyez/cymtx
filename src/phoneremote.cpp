@@ -13,6 +13,7 @@
 #include <QTcpSocket>
 #include <QTimer>
 #include <QUrl>
+#include "audiooutput.h"
 #include "library.h"
 #include "player.h"
 #include "safety.h"
@@ -20,6 +21,7 @@
 namespace {
 constexpr int MaxHeader = 8192;
 constexpr int MaxBody = 4096;
+constexpr qint64 PhoneAudioBacklog = 256 * 1000 / 8 * 10;  // ten seconds at 256 kbit/s
 
 const char *Page = R"PAGE(<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -37,6 +39,8 @@ h1{font-size:22px;margin:4px 0 0}p{margin:2px 0;color:var(--muted)}
 .row{display:flex;gap:12px;justify-content:center;margin:16px 0}
 button{background:var(--raised);color:var(--text);border:0;border-radius:10px;padding:14px 20px;font-size:18px;min-width:64px}
 button.big{background:var(--accent);color:#14111a;min-width:96px}
+.where{display:flex;gap:8px;margin:12px 0 4px}.where button{flex:1;font-size:15px;padding:10px}
+.where button.on{background:var(--accent);color:#14111a}
 button svg{width:26px;height:26px;fill:currentColor;display:block;margin:auto}
 input[type=range]{width:100%;accent-color:var(--accent)}
 li{list-style:none;padding:10px 4px;border-bottom:1px solid var(--raised)}ul{padding:0}li.now{color:var(--accent)}
@@ -52,6 +56,11 @@ li{list-style:none;padding:10px 4px;border-bottom:1px solid var(--raised)}ul{pad
 <button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
 </div>
 <label>Volume<input type="range" min="0" max="100" id="vol"></label>
+<div class="where" role="group" aria-label="Play on">
+<button id="here">Play on this phone</button><button id="there">Play on the computer</button>
+</div>
+<p id="whereNote"></p>
+<audio id="audio" preload="none"></audio>
 <p class="err" id="err"></p>
 <ul id="queue"></ul>
 <script src="app.js"></script>
@@ -63,7 +72,16 @@ const char *Script = R"JS(
 // and the network, never markup.
 const $ = id => document.getElementById(id);
 const clock = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-let status = {}, coverKey = "";
+let status = {}, coverKey = "", onPhone = false, userPaused = false, retry = 0;
+const audio = $("audio");
+// The phone plays CymtX's own mix as one endless MP3 stream; a fresh request
+// each time starts at "now" instead of replaying what was buffered.
+function listen() {
+  userPaused = false;
+  audio.src = "listen.mp3?" + Date.now();
+  audio.play().catch(() => { $("whereNote").textContent = "Tap Play on this phone to start the sound."; });
+}
+function silence() { audio.pause(); audio.removeAttribute("src"); audio.load(); }
 async function send(cmd, value) {
   try {
     await fetch("api/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
@@ -83,10 +101,25 @@ async function refresh() {
     $("pos").textContent = clock(status.position);
     $("len").textContent = status.live ? "LIVE" : clock(status.duration);
     $("fill").style.width = status.duration > 0 ? Math.min(100, 100 * status.position / status.duration) + "%" : "0";
+    onPhone = status.output === "phone";
+    $("here").className = onPhone ? "on" : "";
+    $("there").className = onPhone ? "" : "on";
+    $("whereNote").textContent = onPhone && status.following ? "Spotify and the apps CymtX follows play on the computer only; the phone gets CymtX's own music." : onPhone ? "Playing on this phone, about two seconds behind the controls. Keep this page open; the lock screen controls work too." : "";
+    if (!onPhone && audio.getAttribute("src")) silence();
+    if ("mediaSession" in navigator && onPhone) {
+      navigator.mediaSession.playbackState = status.playing ? "playing" : "paused";
+    }
     $("toggleIcon").setAttribute("d", status.playing ? "M6 19h4V5H6v14zm8-14v14h4V5h-4z" : "M8 5v14l11-7z");
     if (document.activeElement !== $("vol")) $("vol").value = status.volume || 0;
     const key = (status.path || "") + (status.title || "");
-    if (key !== coverKey) { coverKey = key; $("cover").src = "api/cover?" + Date.now(); }
+    if (key !== coverKey) {
+      coverKey = key;
+      const art = "api/cover?" + Date.now();
+      $("cover").src = art;
+      if ("mediaSession" in navigator && "MediaMetadata" in window)
+        navigator.mediaSession.metadata = new MediaMetadata({ title: status.title || "CymtX", artist: status.artist || "",
+          album: status.album || "", artwork: [{ src: art, sizes: "512x512", type: "image/jpeg" }] });
+    }
     const list = $("queue");
     list.replaceChildren(...(d.queue || []).map((q, i) => {
       const li = document.createElement("li");
@@ -97,7 +130,29 @@ async function refresh() {
     }));
   } catch (e) { $("err").textContent = "Can't reach CymtX."; }
 }
-$("toggle").onclick = () => send("toggle");
+$("toggle").onclick = () => {
+  // Resuming on the phone after iOS stopped the sound (a call, Siri): the
+  // stream has to start again from a tap.
+  if (onPhone && audio.paused && !status.playing) listen();
+  send("toggle");
+};
+$("here").onclick = () => { listen(); send("output", "phone"); };
+$("there").onclick = () => { silence(); send("output", "computer"); };
+// The stream dropped (Wi-Fi to cellular, the tailnet reconnecting): pick it up again.
+const again = () => {
+  if (!onPhone || userPaused || !audio.getAttribute("src")) return;
+  clearTimeout(retry);
+  retry = setTimeout(listen, 2000);
+};
+audio.onerror = again;
+audio.onended = again;
+if ("mediaSession" in navigator) {
+  const ms = navigator.mediaSession;
+  ms.setActionHandler("play", () => { listen(); send("resume"); });
+  ms.setActionHandler("pause", () => { userPaused = true; audio.pause(); send("pause"); });
+  ms.setActionHandler("nexttrack", () => send("next"));
+  ms.setActionHandler("previoustrack", () => send("previous"));
+}
 $("next").onclick = () => send("next");
 $("prev").onclick = () => send("previous");
 $("vol").onchange = e => send("volume", Number(e.target.value));
@@ -168,10 +223,14 @@ void PhoneRemote::setEnabled(bool on) {
         readTailscale();
     } else {
         m_server.close();
+        for (QTcpSocket *s : QList<QTcpSocket *>(m_listeners))
+            s->abort();
         if (m_shared)
             unshare();
     }
     m_enabled = on;
+    if (m_audio)
+        m_audio->setPhoneAvailable(on);
     save();
     emit changed();
 }
@@ -203,7 +262,10 @@ void PhoneRemote::answer(QTcpSocket *socket, int status, const QByteArray &type,
 
 void PhoneRemote::serve(QTcpSocket *socket) {
     connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
-    QTimer::singleShot(10000, socket, [socket] { socket->abort(); });
+    QTimer::singleShot(10000, socket, [socket] {
+        if (!socket->property("listening").toBool())
+            socket->abort();
+    });
     connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
         if (socket->property("done").toBool())
             return;
@@ -250,6 +312,8 @@ void PhoneRemote::serve(QTcpSocket *socket) {
             return answer(socket, 200, "text/html; charset=utf-8", Page);
         if (method == "GET" && rest == "app.js")
             return answer(socket, 200, "text/javascript; charset=utf-8", Script);
+        if (method == "GET" && rest == "listen.mp3" && m_audio)
+            return listen(socket);
         if (method == "GET" && rest == "api/cover") {
             const QString file = m_player ? Covers::ensure(m_player->shownAlbumId(), 512) : QString();
             QFile f(file);
@@ -283,6 +347,7 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
         s.remove("path");  // no file paths leave the computer
         s.remove("cover");
         s.remove("library");
+        s.insert("output", m_audio && m_audio->onPhone() ? "phone" : "computer");
         return {{"status", s}, {"queue", queue}};
     }
     if (method != "POST" || !rest.startsWith("api/")) {
@@ -303,11 +368,49 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
         m_player->setVolume(std::clamp(value.toDouble(), 0.0, 100.0) / 100);
     else if (cmd == "play" && value.isDouble())
         m_player->playAt(value.toInt());
+    else if (cmd == "pause")
+        m_player->pause();
+    else if (cmd == "resume")
+        m_player->play();
+    else if (cmd == "output" && m_audio && value.toString() == "phone")
+        m_audio->choose(QString::fromLatin1(AudioOutput::Phone));
+    else if (cmd == "output" && m_audio && value.toString() == "computer")
+        m_audio->chooseComputer();
     else {
         status = 400;
         return {{"error", "unknown"}};
     }
     return {{"ok", true}};
+}
+
+void PhoneRemote::setAudio(AudioOutput *audio) {
+    m_audio = audio;
+    connect(audio, &AudioOutput::phoneChunk, this, &PhoneRemote::send);
+    audio->setPhoneAvailable(m_enabled);
+}
+
+void PhoneRemote::listen(QTcpSocket *socket) {
+    socket->setProperty("listening", true);
+    // Endless, like an internet radio station: no length, ends when either
+    // side closes. Only MP3 frames go out: no titles, no paths.
+    socket->write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nCache-Control: no-store\r\n"
+                  "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n");
+    // A reloaded page leaves its old stream behind for a while; keep a few.
+    while (m_listeners.size() >= 4)
+        m_listeners.takeFirst()->abort();
+    m_listeners << socket;
+    connect(socket, &QTcpSocket::disconnected, this, [this, socket] { m_listeners.removeAll(socket); });
+}
+
+void PhoneRemote::send(const QByteArray &mp3) {
+    for (QTcpSocket *s : QList<QTcpSocket *>(m_listeners)) {
+        // A phone that fell ten seconds behind (a dead connection the
+        // system hasn't noticed yet) is let go rather than buffered forever.
+        if (s->bytesToWrite() > (PhoneAudioBacklog))
+            s->abort();
+        else
+            s->write(mp3);
+    }
 }
 
 void PhoneRemote::readTailscale() {

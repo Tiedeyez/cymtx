@@ -138,6 +138,7 @@ the folder you pick.
 | Process | When |
 | --- | --- |
 | `ffmpeg` | One per song being played or prepared (at most two at a time, plus a seek), decoding to a pipe |
+| `ffmpeg` (phone) | While playing on the phone: encodes CymtX's mix from a pipe to MP3 on a pipe; no files, no network |
 | `nice -n 19 ffmpeg` | Once per song in your library, one at a time, to analyse it; at the lowest CPU priority |
 | `hyprctl -j getoption decoration:rounding` | Once a second while CymtX is open, to match Hyprland's window corners |
 | `hyprctl dispatch` (focus CymtX) | When a second `cymtx open` or an MPRIS Raise asks to bring the window forward |
@@ -229,6 +230,15 @@ page on 127.0.0.1. On your tailnet only after you press Share, through
 the address; on the tailnet, Tailscale's login header must be yours. It
 shows what is playing and the queue (no file paths) and takes play, pause,
 skip, seek, volume and play-from-queue.
+
+**Playing on the phone** (the page's "Play on this phone", the Phone
+choice in the sound panel, or `cymtx output phone`): CymtX's own mix, what
+the speakers would have played, is encoded to MP3 (256 kbit/s, about 2 MB
+a minute) and streamed to that page through the same address, token and
+login check; the speakers go quiet. Only sound goes out: no titles, tags or
+paths in the stream. It is never remembered, so CymtX always starts on the
+computer, and turning the phone remote off brings the sound back. Spotify
+and the apps CymtX follows keep playing on the computer.
 
 **Online lyrics** (the "Turn on online lyrics" button, or
 `cymtx lyrics online on`): when a song starts and no lyrics for it are on

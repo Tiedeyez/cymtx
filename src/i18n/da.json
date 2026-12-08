@@ -720,5 +720,9 @@
   "Saved. Next: download Soloist from Spotify; your key goes to it then.": "Gemt. Næste: hent Soloist fra Spotify; din nøgle gives til den derefter.",
   "Soloist keeps your key now; CymtX doesn't. Next: pair it with your Spotify account.": "Nu gemmer Soloist din nøgle; det gør CymtX ikke. Næste: par den med din Spotify-konto.",
   "This Soloist can't take your key privately. Download Soloist again for version 1.4.0 or later; CymtX won't put your key on a command line.": "Denne Soloist kan ikke tage din nøgle privat. Hent Soloist igen for version 1.4.0 eller nyere; CymtX sætter ikke din nøgle på en kommandolinje.",
-  "Save your client ID, download Soloist, and give it your key first.": "Gem dit client ID, hent Soloist, og giv den din nøgle først."
+  "Save your client ID, download Soloist, and give it your key first.": "Gem dit client ID, hent Soloist, og giv den din nøgle først.",
+  "Phone (the phone remote)": "Telefon (telefonfjernbetjeningen)",
+  "ffmpeg is missing, so CymtX can't play on the phone.": "ffmpeg mangler, så CymtX kan ikke spille på telefonen.",
+  "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg startede ikke, så CymtX kan ikke spille på telefonen.",
+  "The phone stream's encoder stopped.": "Telefonlydens koder stoppede."
 }
