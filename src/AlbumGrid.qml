@@ -19,7 +19,18 @@ FocusScope {
 
     // What the maps draw: the shown albums, read again when they change.
     property var snapshot: []
-    function refresh() { if (view > 0) snapshot = albums.snapshot() }
+    // A new snapshot restarts the maps' physics, so only when the shown
+    // albums or their plays really changed (the count signal also fires
+    // for a re-sort and during scans).
+    property string shownKey
+    function refresh() {
+        if (view === 0) return
+        const list = albums.snapshot()
+        const key = list.map(a => a.albumId + ":" + a.plays + ":" + a.tracks).join("|")
+        if (key === shownKey) return
+        shownKey = key
+        snapshot = list
+    }
     onViewChanged: refresh()
     Connections {
         target: albums
@@ -157,7 +168,7 @@ FocusScope {
                     Component.onCompleted: arrive.start()
                     SequentialAnimation {
                         id: arrive
-                        PauseAnimation { duration: Style.motion ? (cell.index % Math.max(1, grid.columns)) * 35 : 0 }
+                        PauseAnimation { duration: Style.motion ? Math.max(0, cell.index % Math.max(1, grid.columns)) * 35 : 0 }
                         ParallelAnimation {
                             NumberAnimation { target: cell; property: "opacity"; to: 1; duration: Style.smooth; easing.type: Easing.OutCubic }
                             NumberAnimation { target: rise; property: "y"; to: 0; duration: Style.gentle; easing.type: Easing.OutQuint }

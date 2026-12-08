@@ -2,44 +2,68 @@ import QtQuick
 import QtQuick.Controls
 import CymtX
 
-// A surface larger than the window: drag to move, scroll to zoom around
-// the pointer, and the buttons zoom or fit it back in view. Children go on
-// the world, laid out in its own coordinates (worldWidth x worldHeight).
+// A surface larger than the window. Drag to move it (it coasts when let go),
+// scroll or pinch to zoom around the pointer. Until you move it, it keeps
+// `bounds` (in world coordinates, which may be negative) fitted in view, so
+// a map that is still settling stays framed; the fit button goes back to that.
 Item {
     id: port
     default property alias content: world.data
-    property real worldWidth: 1
-    property real worldHeight: 1
-    property real minScale: 0.1
+    property rect bounds: Qt.rect(0, 0, 1, 1)
+    property real minScale: 0.03
     property real maxScale: 3
-    readonly property real fitScale: Math.min(maxScale, Math.max(minScale,
-        Math.min((width - 48) / worldWidth, (height - 48) / worldHeight)))
+    property bool follow: true
     readonly property alias world: world
+    property real vx: 0       // coasting speed after a drag, px/s
+    property real vy: 0
     clip: true
 
+    function clampScale(s) { return Math.max(minScale, Math.min(maxScale, s)) }
+    function fitted() {
+        const b = bounds
+        const s = clampScale(Math.min((width - 64) / Math.max(1, b.width), (height - 64) / Math.max(1, b.height)))
+        return { s: s, x: width / 2 - (b.x + b.width / 2) * s, y: height / 2 - (b.y + b.height / 2) * s }
+    }
     function fit() {
-        world.scale = fitScale
-        world.x = (width - worldWidth * world.scale) / 2
-        world.y = (height - worldHeight * world.scale) / 2
+        if (glide.running) return
+        const f = fitted()
+        world.scale = f.s; world.x = f.x; world.y = f.y
+    }
+    // Back to the fitted view, gliding there.
+    function refit() {
+        follow = true
+        vx = vy = 0
+        const f = fitted()
+        gs.to = f.s; gx.to = f.x; gy.to = f.y
+        glide.restart()
     }
     function zoom(factor) {
-        const s = Math.max(minScale, Math.min(maxScale, world.scale * factor))
+        follow = false
+        const s = clampScale(world.scale * factor)
         const cx = width / 2, cy = height / 2
-        world.x = cx - (cx - world.x) * s / world.scale
-        world.y = cy - (cy - world.y) * s / world.scale
-        world.scale = s
+        gs.to = s
+        gx.to = cx - (cx - world.x) * s / world.scale
+        gy.to = cy - (cy - world.y) * s / world.scale
+        glide.restart()
     }
-    onWorldWidthChanged: fitLater.restart()
-    onWorldHeightChanged: fitLater.restart()
-    onWidthChanged: fitLater.restart()
-    onHeightChanged: fitLater.restart()
-    // Fit once the size settles, not on every step of a window resize.
-    Timer { id: fitLater; interval: 30; onTriggered: port.fit() }
+    function letGo() { follow = false; glide.stop() }
+    // Where a point on screen (scene coordinates) is in the world.
+    function toWorld(scene) { return world.mapFromItem(null, scene.x, scene.y) }
+
+    onBoundsChanged: if (follow) fit()
+    onWidthChanged: if (follow) fitLater.restart()
+    onHeightChanged: if (follow) fitLater.restart()
+    Timer { id: fitLater; interval: 16; onTriggered: port.fit() }
+
+    ParallelAnimation {
+        id: glide
+        NumberAnimation { id: gs; target: world; property: "scale"; duration: Style.motion ? Style.gentle : 0; easing.type: Easing.OutCubic }
+        NumberAnimation { id: gx; target: world; property: "x"; duration: Style.motion ? Style.gentle : 0; easing.type: Easing.OutCubic }
+        NumberAnimation { id: gy; target: world; property: "y"; duration: Style.motion ? Style.gentle : 0; easing.type: Easing.OutCubic }
+    }
 
     Item {
         id: world
-        width: port.worldWidth
-        height: port.worldHeight
         transformOrigin: Item.TopLeft
         onScaleChanged: {
             if (scale < port.minScale) scale = port.minScale
@@ -48,19 +72,43 @@ Item {
     }
 
     DragHandler {
+        id: pan
         target: world
         cursorShape: active ? Qt.ClosedHandCursor : Qt.ArrowCursor
+        onActiveChanged: {
+            if (active) {
+                port.letGo()
+                port.vx = port.vy = 0
+            } else if (Style.motion) {
+                port.vx = centroid.velocity.x
+                port.vy = centroid.velocity.y
+            }
+        }
+    }
+    // Momentum: the surface slides on after a flick and slows to a stop.
+    FrameAnimation {
+        running: !pan.active && Math.abs(port.vx) + Math.abs(port.vy) > 8
+        onTriggered: {
+            const dt = Math.min(frameTime, 0.05)
+            world.x += port.vx * dt
+            world.y += port.vy * dt
+            const k = Math.pow(0.03, dt)
+            port.vx *= k
+            port.vy *= k
+        }
     }
     WheelHandler {
         target: world
         property: "scale"
         targetTransformAroundCursor: true
         acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        onWheel: port.letGo()
     }
     PinchHandler {
         target: world
         minimumScale: port.minScale
         maximumScale: port.maxScale
+        onActiveChanged: if (active) port.letGo()
     }
 
     Row {
@@ -81,7 +129,7 @@ Item {
                 ToolTip.visible: hovered
                 ToolTip.text: modelData[1]
                 Accessible.name: modelData[1]
-                onClicked: modelData[2] ? port.zoom(modelData[2]) : port.fit()
+                onClicked: modelData[2] ? port.zoom(modelData[2]) : port.refit()
             }
         }
     }

@@ -4,7 +4,10 @@ import CymtX
 
 // The library as a treemap: one block per artist, as big as their hours of
 // music, split into their albums by length. The whole library fits on one
-// screen, so where the time goes shows at a glance.
+// screen, so where the time goes shows at a glance. Every rectangle is on
+// springs: tiles pop out of their artist's block when the map opens, slide
+// and stretch to their new shape when the window or the search changes, and
+// swell a little under the pointer, a touch underdamped so they wobble.
 Item {
     id: root
     property var items: []
@@ -15,6 +18,9 @@ Item {
     readonly property int gap: 3
     property var blocks: []
     property var tiles: []
+    property var s: ({ n: 0, items: [], byKey: {} })
+    property int lit: -1          // the tile under the pointer swells
+    onLitChanged: clock.awake = Style.motion
     onItemsChanged: relayout.restart()
     onWidthChanged: relayout.restart()
     onHeightChanged: relayout.restart()
@@ -80,8 +86,80 @@ Item {
                 if (t && t.w >= 2 && t.h >= 2) tl.push({ item: a, x: t.x, y: t.y, w: t.w, h: t.h })
             })
         })
+        // Tiles then blocks, each a box on springs, carried over by key so a
+        // box already on screen moves from where it is.
+        const boxes = tl.map(t => ({ key: "a" + t.item.albumId, r: t, block: 0 }))
+                        .concat(bl.map(b => ({ key: "b" + b.name, r: b, block: 1 })))
+        const n = boxes.length, old = s.byKey, first = s.n === 0
+        const st = { n: n, tiles: tl.length, items: [], byKey: {},
+                     p: new Float64Array(n * 4), v: new Float64Array(n * 4), t: new Float64Array(n * 4),
+                     wait: new Float64Array(n), keys: boxes.map(b => b.key) }
+        const blockOf = {}
+        bl.forEach(b => blockOf[b.name] = b)
+        boxes.forEach((b, i) => {
+            const r = b.r
+            st.t.set([r.x, r.y, r.w, r.h], i * 4)
+            const o = old[b.key]
+            if (o && !first) {
+                st.p.set(o.p, i * 4); st.v.set(o.v, i * 4)
+            } else if (Style.motion) {
+                // Grow out of the middle of its artist's block, in a wave.
+                const home = b.block ? r : (blockOf[r.item.artist || ""] || r)
+                const cx = home.x + home.w / 2, cy = home.y + home.h / 2
+                st.p.set([cx, cy, 0, 0], i * 4)
+                st.wait[i] = b.block ? 0 : Math.min(0.6, i * 0.006)
+            } else {
+                st.p.set([r.x, r.y, r.w, r.h], i * 4)
+            }
+        })
+        blocks = []; tiles = []   // fresh delegates, registered with the new state
+        s = st
         blocks = bl
         tiles = tl
+        draw()
+        clock.awake = Style.motion
+    }
+
+    // Each of a box's x, y, width and height is a damped spring to its
+    // place (the hovered tile's place is a few pixels bigger all round).
+    function step(st, dt) {
+        const k = 260, c = 20
+        let moving = false
+        for (let i = 0; i < st.n; ++i) {
+            if (st.wait[i] > 0) { st.wait[i] -= dt; moving = true; continue }
+            const grow = i === lit ? 6 : 0
+            for (let d = 0; d < 4; ++d) {
+                const j = i * 4 + d
+                const target = st.t[j] + (d < 2 ? -grow : 2 * grow)
+                st.v[j] += (k * (target - st.p[j]) - c * st.v[j]) * dt
+                st.p[j] += st.v[j] * dt
+                if (Math.abs(target - st.p[j]) > 0.2 || Math.abs(st.v[j]) > 2) moving = true
+                else { st.p[j] = target; st.v[j] = 0 }
+            }
+        }
+        return moving
+    }
+
+    function draw() {
+        const st = s
+        const keep = {}
+        for (let i = 0; i < st.n; ++i) {
+            const it = st.items[i], j = i * 4
+            const tile = i < st.tiles, pad = tile ? 1 : 0
+            if (it) {
+                it.x = st.p[j] + pad; it.y = st.p[j + 1] + pad
+                it.width = Math.max(0, st.p[j + 2] - 2 * pad); it.height = Math.max(0, st.p[j + 3] - 2 * pad)
+            }
+            keep[st.keys[i]] = { p: Array.from(st.p.subarray(j, j + 4)), v: Array.from(st.v.subarray(j, j + 4)) }
+        }
+        st.byKey = keep
+    }
+
+    Sim {
+        id: clock
+        shown: root.visible
+        onStep: dt => { awake = root.step(root.s, dt) }
+        onDraw: root.draw()
     }
 
     Repeater {
@@ -89,10 +167,10 @@ Item {
         delegate: Item {
             id: tile
             required property var modelData
-            x: modelData.x + 1
-            y: modelData.y + 1
-            width: modelData.w - 2
-            height: modelData.h - 2
+            required property int index
+            Component.onCompleted: root.s.items[index] = tile
+            z: lit ? 5 : 0
+            onLitChanged: root.lit = lit ? index : (root.lit === index ? -1 : root.lit)
             clip: true
             activeFocusOnTab: true
             readonly property bool lit: tileHover.hovered || activeFocus
@@ -154,10 +232,8 @@ Item {
         delegate: Item {
             id: block
             required property var modelData
-            x: modelData.x
-            y: modelData.y
-            width: modelData.w
-            height: modelData.h
+            required property int index
+            Component.onCompleted: root.s.items[root.s.tiles + index] = block
             Rectangle {
                 anchors.fill: parent
                 color: "transparent"

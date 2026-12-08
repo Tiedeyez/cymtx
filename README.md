@@ -280,15 +280,31 @@ Drop files or folders on the window to play them.
 
 Albums shows the library six ways; the tabs at the top (or G, Shift+G)
 switch between them and CymtX remembers the choice. **Grid**, every cover.
-**Graph**, each artist a hub with their albums around it, and a line between
-two artists when one is credited on the other's albums or songs. **Cloud**,
-the artists as words, as big as their song count, the most played in the
-accent colour. **Timeline**, a bar chart of covers stacked by year.
-**Treemap**, the whole library on one screen, each artist and album as big
-as its hours of music. **Galaxy**, covers on a sunflower spiral, the albums
-with the most songs and plays biggest and nearest the middle. Graph, Cloud
-and Galaxy drag to move and scroll to zoom; clicking an artist searches for
-them, clicking a cover opens the album. Search narrows every view.
+The other five are alive, each with its own physics, and settle and go
+still (costing nothing) once nothing moves:
+
+- **Graph**: each artist a hub with their albums on springs around it, and
+  a line between two artists credited together. Hubs collide, lines pull,
+  a soft gravity holds it together. Drag a hub and its albums trail and
+  sway behind it; drag an album and it tugs its hub, then springs home.
+- **Cloud**: the artists as words, as big as their song count, the most
+  played in the accent colour. They fall in from all sides and pack
+  together; throw one and it shoves the others aside.
+- **Timeline**: a bar chart of covers by year. They drop in year by year,
+  bounce and settle; a cover thrown out springs back to its place.
+- **Treemap**: the whole library on one screen, each artist and album as
+  big as its hours of music. Tiles pop out of their artist's block,
+  stretch to new shapes when the window or the search changes, and swell
+  under the pointer.
+- **Galaxy**: covers orbiting the core, the albums with the most songs and
+  plays biggest and nearest the middle. Inner covers turn faster, so the
+  spiral winds into arms; covers bump apart, and one thrown slings out and
+  falls back into orbit. It eases to a stop under the pointer.
+
+Graph, Cloud and Galaxy drag to move (with momentum) and scroll to zoom.
+Clicking an artist searches for them, clicking a cover opens the album,
+and search narrows every view. With reduced motion on, every view is
+worked out at once and shown at rest.
 
 CymtX never changes, moves or deletes a music file.
 
