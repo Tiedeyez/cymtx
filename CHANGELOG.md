@@ -5,6 +5,36 @@ notes on its GitHub release page as well.
 
 ## Unreleased
 
+- **Internet radio.** About 50,000 live stations from radio-browser.info,
+  searchable by name, genre and country, with favourites. A station's song
+  shows as the title when it sends one; a station that drops is dialled
+  again. HLS stations and .pls/.m3u links play too.
+- **Podcasts.** Search Apple's directory or paste a feed; new episodes
+  arrive by themselves; every episode carries on where you left it.
+- **Your server.** Navidrome and other OpenSubsonic servers, Jellyfin and
+  Plex: browse, search and play the original files, with Blend, the
+  equalizer and the visuals. Credentials stay in a file only you can read.
+- **Follow another app.** CymtX shows, draws and steers whatever Spotify,
+  a browser (YouTube Music, Apple Music, Tidal, SoundCloud) or any MPRIS
+  player is playing. It listens only to draw; the other app keeps playing.
+- **Spotify** through Soloist, Spotify's own player for Linux (Premium):
+  playlists, saved albums, liked songs and search. Spotify's rules forbid
+  mixing or altering its music, so Blend, Drift, the equalizer and loudness
+  levelling leave it alone.
+- **Phone remote.** A small page for your phone, on your tailnet only when
+  you share it, behind a secret link and your Tailscale login.
+- **Sound panel.** Choose the output, mono, and playback speed (0.5x to 2x,
+  pitch kept).
+- **Flowtunes** tunes show as Flowtunes, in their genre.
+- Network audio reaches ffmpeg only through a relay on 127.0.0.1, so server
+  tokens never appear on a command line and seeking still works; local
+  files still allow no network at all.
+- The first run offers radio, podcasts, a server or Spotify when there is
+  no music on the computer. New places sit under Listen in the sidebar.
+- Agents: `cymtx radio`, `podcast`, `server`, `follow`, `spotify`, `phone`,
+  `output`, `mono`, `speed`. See DISCLOSURE.md for every connection, file
+  and process these add.
+
 - **One ignore file covers a whole folder tree.** A `.cymtxignore` or
   `.nomedia` file now hides every folder inside its folder too, not only its
   own files, so a music project's stems, bounces and takes stay out of the

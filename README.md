@@ -217,6 +217,43 @@ checked against the source.
 
 ![The Turntable visual: a record player seen face up, the album cover spinning as its label](docs/turntable.png)
 
+## Beyond your music folders
+
+Everything below plays through CymtX itself (Blend, the equalizer, loudness
+and the visuals included) unless it says otherwise. See
+[DISCLOSURE.md](DISCLOSURE.md) for exactly what each one sends and keeps.
+
+- **Radio** (9). About 50,000 live stations from the community directory at
+  radio-browser.info: search by name, genre or country, keep favourites.
+  The song a station is playing shows as the title when the station sends
+  it, and a station that drops is dialled again.
+- **Podcasts** (0). Find a show in Apple's podcast directory or paste its
+  feed address. New episodes arrive by themselves, every episode carries
+  on where you left it, and the speed control makes a long one shorter.
+- **Your server**. Navidrome (or any OpenSubsonic server), Jellyfin or Plex:
+  browse the albums, search, and play the original files. Passwords and
+  tokens stay on this computer, readable only by you.
+- **Follow**. Whatever another app plays (Spotify's app, YouTube Music,
+  Apple Music, Tidal or SoundCloud in your browser, any player in the
+  Omarchy bar) shows in CymtX with its cover and lyrics and is drawn by the
+  visuals; play, next and the seek bar steer that app. The other app keeps
+  playing; CymtX only listens to draw.
+- **Spotify**, with Spotify Premium. Soloist, Spotify's own player for
+  Linux, plays it; CymtX browses your playlists, saved albums, liked songs
+  and search, and draws it. Spotify's rules forbid mixing or altering its
+  music, so Blend, Drift, the equalizer and loudness levelling don't touch
+  it. Spotify asks each person for their own keys; the page walks through
+  it once.
+- **Phone remote**. A small page for your phone with what is playing,
+  play/pause, skip, seek, volume and the queue. It stays on this computer
+  until you share it to your tailnet, and needs its own secret link even
+  then.
+- **Sound panel**: choose the output (remembered; it comes back when the
+  device does), mono for one earbud, and speed from 0.5x to 2x with the
+  pitch kept.
+- **Flowtunes**. Tunes made by Omarchy's Flowtunes land in your music
+  folder and show as Flowtunes, in their genre.
+
 ## Your music
 
 The first time CymtX opens, a short setup asks three things. **Where your
@@ -285,6 +322,11 @@ cymtx lyrics offset +0.3         # this song's lyrics 0.3 s earlier
 cymtx analyze track.mp3 --json   # tempo, loudness, where the music starts and stops
 cymtx scan                       # what is in your music folders, no window needed
 cymtx doctor                     # what is wrong with your tags, by kind
+cymtx radio tune smooth jazz       # find a station and play it
+cymtx podcast search history       # then: cymtx podcast subscribe <feed>
+cymtx server albums 1 orbit        # search your Navidrome, Jellyfin or Plex
+cymtx follow spotify               # draw and steer what another app plays
+cymtx output ; cymtx speed 1.25 ; cymtx mono on
 cymtx doctor fix                 # write the fixes that are certain
 cymtx doctor list noartist       # what is left, with each file's tags
 cymtx doctor set song.mp3 artist "Drake"

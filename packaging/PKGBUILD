@@ -10,6 +10,9 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/Tiedeyez/cymtx'
 license=('MIT' 'CC-BY-SA-4.0')
 depends=('qt6-base' 'qt6-declarative' 'qt6-multimedia' 'qt6-wayland' 'taglib' 'ffmpeg')
+optdepends=('pipewire: follow another app and draw Spotify (pw-record, pw-dump)'
+            'libpulse: draw everything that plays (pactl)'
+            'tailscale: share the phone remote to your tailnet')
 # CymtX was called Halo until 1.1.0: it takes that package's place, and
 # keeps a `halo` command for the scripts and bar widgets that still call it.
 provides=('halo')

@@ -162,9 +162,13 @@ description: |
   (beat-aware crossfades), Drift (keeps playing similar music from the
   library), moments, the sleep timer, live lyrics, track analysis
   (tempo, loudness), and the Library Doctor (find and fix wrong or missing
-  tags: artist, title, album, track numbers). Use when asked to play, queue,
-  pause or skip music, what song is on, what the words are, or to clean up,
-  tag, organise or fix a music library.
+  tags: artist, title, album, track numbers), internet radio, podcasts,
+  Navidrome/Jellyfin/Plex servers, following another app (Spotify, a
+  browser) to show and steer what it plays, Spotify through Soloist, the
+  output device, mono and playback speed. Use when asked to play, queue,
+  pause or skip music, put on a radio station or a podcast, play from a
+  music server, what song is on, what the words are, or to clean up, tag,
+  organise or fix a music library.
 ---
 
 # CymtX
@@ -182,6 +186,13 @@ cymtx queue --json
 cymtx blend on ; cymtx drift on ; cymtx repeat all ; cymtx sleep 30
 cymtx analyze track.mp3 --json   # {"bpm":..,"lufs":..,"start":..,"end":..}
 cymtx scan --json                # library size, no window needed
+cymtx radio search jazz --country US --json   # stations (no running CymtX needed)
+cymtx radio tune smooth jazz     # play the best match; radio play <uuid> for one found
+cymtx podcast search history --json ; cymtx podcast subscribe <feed url>
+cymtx podcast shows ; cymtx podcast play 1      # newest episode not yet heard
+cymtx server list ; cymtx server albums 1 [words] --json ; cymtx server play 1 <album id>
+cymtx follow ; cymtx follow spotify ; cymtx follow stop
+cymtx output ; cymtx output 2 ; cymtx speed 1.5 ; cymtx mono on
 cymtx lyrics --json              # {"lyrics":{"status":"found","kind":"words","current":12,"lines":[..]}}
 cymtx lyrics offset +0.3         # this song's lyrics 0.3 s earlier (saved per song)
 cymtx playlist --json            # {"playlists":[{"id":..,"name":..,"count":..,"smart":..}]}

@@ -58,6 +58,14 @@ program. It talks to PipeWire through Qt to play sound.
 | `~/.cache/cymtx/library.json` | The list of music files with their tags and durations | After each library scan |
 | `~/.cache/cymtx/analysis.json` | Tempo, loudness, true peak and silent edges per file | As songs are analysed |
 | `~/.cache/cymtx/covers/*.jpg` | Album covers, cut square and scaled | When a cover is first shown |
+| `~/.local/state/cymtx/sources.json` | What CymtX knows about radio stations, server songs and podcast episodes you queued (title, artist, album, length, cover address), the newest 5,000, so a restored queue still reads right. Never a password or token: a Subsonic cover address is saved unsigned | When you play or queue one |
+| `~/.local/state/cymtx/radio.json` | Your favourite stations, the last 20 you played, and the addresses of stations you played (at most 2,000) | When they change |
+| `~/.local/state/cymtx/podcasts.json` | Your podcasts, their episodes (newest 300 per show), where you stopped in each, and which you heard | When they change |
+| `~/.local/state/cymtx/output.json` | The output you chose in the sound panel, if any | When you choose one |
+| `~/.config/cymtx/servers.json` (mode 0600) | Your media servers: address, user, and the Subsonic password or API key (Subsonic signs every request with it) or the Jellyfin or Plex token (the Jellyfin password is sent once for the token and not kept; Plex's sign-in happens on plex.tv). Also Plex songs' file paths on the server | When you add or remove a server, and when Plex songs are queued |
+| `~/.config/cymtx/spotify.json` (mode 0600) | Your Spotify Web API client ID, your Soloist API key, and the sign-in's refresh token | When you save keys, sign in, or forget them |
+| `~/.config/cymtx/phone.json` (mode 0600) | Whether the phone remote is on and shared, its port, and its secret token | When you change it |
+| `~/.local/share/cymtx/soloist/` | Spotify's Soloist player (downloaded from Spotify when you ask) and the data and cache folders Soloist keeps (its cache is at most 512 MiB) | When you download Soloist, and while it runs |
 | `~/.cache/cymtx/lyrics/*.json` | Lyrics found on lrclib.net, or a note that none were, one file per song | Only with online lyrics on, after a lookup |
 | `~/.local/state/cymtx/lyrics.json` | Whether online lyrics is on, whether lyrics are shown, and per-song timing nudges | When you change them |
 | `$XDG_RUNTIME_DIR/cymtx.sock` | The local socket the `cymtx` command talks to | While CymtX runs |
@@ -133,12 +141,26 @@ the folder you pick.
 | `nice -n 19 ffmpeg` | Once per song in your library, one at a time, to analyse it; at the lowest CPU priority |
 | `hyprctl -j getoption decoration:rounding` | Once a second while CymtX is open, to match Hyprland's window corners |
 | `hyprctl dispatch` (focus CymtX) | When a second `cymtx open` or an MPRIS Raise asks to bring the window forward |
+| `pw-dump`, `pactl get-default-sink` | While you follow another app or play Spotify, to find that app's own sound stream (or the default output) |
+| `pw-record` | While you follow another app or play Spotify: captures that one stream, or what one output plays if you choose "Draw everything that plays", only to draw the visuals. It is always given an explicit target and told never to fall back to another one, so a target that goes away ends it rather than opening the microphone. Nothing is recorded to disk, played again or sent |
+| `tar` | Once, to unpack Soloist after you ask CymtX to download it |
+| `soloist` (Spotify's player) | While you use Spotify in CymtX: `--pair` once, then the player itself with its control socket on 127.0.0.1 |
+| `tailscale status --json` | When the phone remote starts, to learn your tailnet login and address |
+| `tailscale serve --bg --set-path /cymtx ...` | Only when you press Share to my tailnet (`... off` when you stop sharing) |
 
 Each tool is run from `/usr/bin` (then `/bin`, `/usr/local/bin`), and from
 your `PATH` only when it isn't installed there, so an executable placed in a
 personal folder such as `~/.local/bin` can't stand in for `ffmpeg`. ffmpeg
-gets `-protocol_whitelist file` on every input, so a file that is really a
-playlist (HLS, concat) can't make it open a network connection.
+gets `-protocol_whitelist file` on every local file, so a file that is really
+a playlist (HLS, concat) can't make it open a network connection. For radio,
+server songs and episodes ffmpeg reads only from CymtX's own relay on
+127.0.0.1 (`-protocol_whitelist http,tcp,crypto` and an audio-only
+`-format_whitelist`); it never reaches the internet itself.
+
+The uncomfortable part about Spotify: Soloist takes your API key only as a
+command-line argument, so other programs running as you can read it from the
+process list while Soloist runs. CymtX never logs it and masks it if Soloist
+repeats it.
 
 The uncomfortable part: the first time CymtX sees a large library, it decodes
 every song once to analyse it. On a big library that is hours of background
@@ -148,9 +170,61 @@ per file.
 
 ## Network
 
-Off unless you turn on online lyrics. With it off (the default) CymtX opens
-no network connection. There is no telemetry, no analytics, no accounts and
-no automatic updates.
+Only for what you use. Your own music and lyrics lookups (off by default)
+work as before; the radio, podcasts, a server and Spotify reach the network
+when you open them. There is no telemetry, no analytics, no CymtX account
+and no automatic updates. Every request has a timeout, a size cap and at
+most five redirects (never from https to http), and is sent with the
+User-Agent `CymtX/<version> (+https://github.com/Tiedeyez/cymtx)`.
+Everything a server sends is shown as plain text.
+
+**The relay.** Network audio never goes from the internet to ffmpeg
+directly: CymtX fetches it and hands it to ffmpeg through a relay on
+127.0.0.1 (a random port and a random 128-bit path). Server tokens stay in
+CymtX; seeking works through it; a station's song titles (ICY metadata) are
+read out on the way; .pls and .m3u playlists are followed and HLS playlists
+rewritten so every segment and key comes through the relay too.
+
+**Radio** (the Radio page, `cymtx radio`): `GET` requests to
+`all.api.radio-browser.info` (the directory's server list) and to one of
+its servers for searches, tags and countries; when a station starts, one
+`GET .../json/url/<station>` (how the directory counts listens); then the
+station's own stream and logo, wherever the directory says they are.
+
+**Podcasts** (the Podcasts page, `cymtx podcast`): searches go to
+`itunes.apple.com/search` (Apple's public podcast directory, no account).
+Each show you subscribe to is read from its own feed when you add it, then
+at most every four hours while CymtX runs, and when you press refresh.
+Episodes' audio and art come from wherever the feed says; podcast hosts
+often send them through tracking redirects first.
+
+**Your server** (the Servers page, `cymtx server`): only the address you
+enter. Subsonic requests carry your user, a fresh random salt and
+md5(password + salt) in the query (the protocol's design); Jellyfin and Plex
+requests carry their token in a header. A server reached over http sends
+these unencrypted; the page says so. Plex sign-in: `POST
+https://plex.tv/api/v2/pins`, your browser opens plex.tv, and CymtX asks
+plex.tv for the token every two seconds for up to five minutes.
+
+**Spotify** (the Spotify page, `cymtx spotify`): the download of Soloist
+from `https://soloist-builds.spotifycdn.com/` when you press Download;
+sign-in through `accounts.spotify.com` in your browser, which sends you back
+to `http://127.0.0.1:47853/callback`, where CymtX listens only during
+sign-in; the Web API at `api.spotify.com` for your playlists, saved albums,
+liked songs and search. Soloist itself talks to Spotify as Spotify's player.
+Spotify's rules forbid mixing or changing its music, so Soloist plays to
+your speakers directly and Blend, Drift, the equalizer, loudness and
+headphone correction never touch it; its sound is captured only to draw.
+
+**Follow** (the Follow page, `cymtx follow`): no network. It reads another
+app's song over MPRIS on your session bus and its sound through PipeWire.
+
+**Phone remote** (off by default; the Phone page, `cymtx phone`): a web
+page on 127.0.0.1. On your tailnet only after you press Share, through
+`tailscale serve` (never Funnel). Every request needs the secret token in
+the address; on the tailnet, Tailscale's login header must be yours. It
+shows what is playing and the queue (no file paths) and takes play, pause,
+skip, seek, volume and play-from-queue.
 
 **Online lyrics** (the "Turn on online lyrics" button, or
 `cymtx lyrics online on`): when a song starts and no lyrics for it are on
