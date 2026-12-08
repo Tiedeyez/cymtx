@@ -4,6 +4,7 @@
 #include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
+#include <qpa/qwindowsysteminterface.h>
 #include <QJsonArray>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -239,6 +240,8 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("theme", &theme);
     context->setContextProperty("library", &library);
     context->setContextProperty("player", &player);
+    // CYMTX_PERF=1: the library maps log their build and frame times (QA).
+    context->setContextProperty("perfLog", qEnvironmentVariableIsSet("CYMTX_PERF"));
     context->setContextProperty("radio", &radio);
     context->setContextProperty("podcasts", &podcasts);
     context->setContextProperty("servers", &servers);
@@ -299,6 +302,39 @@ int main(int argc, char *argv[]) {
     });
     QObject::connect(&remote, &Remote::uiRequested, &app, [&](const QString &name, const QString &value) {
         static const QStringList allowed{"view", "nowPlaying", "helpVisible", "width", "height", "siege", "dialog"};
+        // For QA harnesses only, and only when CymtX was started with
+        // CYMTX_QA set: drive the pointer ("move x y", "press x y",
+        // "release x y", "wheel x y delta") to test the maps' handling.
+        if (name == "pointer" && qEnvironmentVariableIsSet("CYMTX_QA")) {
+            auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            const QStringList p = value.split(' ', Qt::SkipEmptyParts);
+            if (!window || p.size() < 3)
+                return;
+            // Through the window system, as a real mouse would come, so
+            // the press and drag history Qt Quick's handlers use is kept.
+            static Qt::MouseButtons held = Qt::NoButton;
+            const QPointF at(p[1].toDouble(), p[2].toDouble());
+            const QPointF global = window->mapToGlobal(at);
+            if (p[0] == "wheel") {
+                QWindowSystemInterface::handleWheelEvent(
+                    window, at, global, QPoint(), QPoint(0, p.value(3).toInt()));
+                return;
+            }
+            QEvent::Type type = QEvent::MouseMove;
+            Qt::MouseButton button = Qt::NoButton;
+            if (p[0] == "press") {
+                type = QEvent::MouseButtonPress;
+                button = Qt::LeftButton;
+                held = Qt::LeftButton;
+            } else if (p[0] == "release") {
+                type = QEvent::MouseButtonRelease;
+                button = Qt::LeftButton;
+                held = Qt::NoButton;
+            }
+            QWindowSystemInterface::handleMouseEvent<QWindowSystemInterface::SynchronousDelivery>(
+                window, at, global, held, button, type);
+            return;
+        }
         if (!allowed.contains(name))
             return;
         if (name == "siege") {

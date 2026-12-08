@@ -305,10 +305,20 @@ still (costing nothing) once nothing moves:
   you play them. **Rediscover** plays something from the rim. It eases to a
   stop under the pointer.
 
+- **Sphere**: every cover laid on a globe in perspective, pole to pole by
+  year, artist or plays. Drag to spin it any way (it keeps turning and
+  slows like a real globe), scroll to zoom, arrow keys turn it; left alone
+  it turns slowly. Click a cover to open it.
+
 Songs has the same tabs, drawn from the songs themselves: **List**, a
 **Graph** of everyone credited on your songs linked when they share one, a
 **Cloud** of them with the same panel, and a **Galaxy** of songs by when
-you last played them (a click plays the song; Rediscover plays 25).
+you last played them (a click plays the song; Rediscover plays 25), and a
+**Sphere** of the names credited on them, which opens the same panel.
+
+Every map is measured to keep 60 frames a second on a library this size
+(`CYMTX_PERF=1` logs each one's build and frame times); the galaxy turns
+whole rings, not thousands of covers, so it stays fast with every song.
 
 Graph, Cloud and Galaxy drag to move (with momentum) and scroll to zoom.
 Clicking an artist searches for them, clicking a cover opens the album,

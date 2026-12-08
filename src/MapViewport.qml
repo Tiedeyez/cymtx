@@ -14,6 +14,9 @@ Item {
     property real maxScale: 3
     property bool follow: true
     readonly property alias world: world
+    // A click on the surface, in world coordinates, for maps that find what
+    // is under the pointer themselves.
+    signal tapped(real wx, real wy)
     property real vx: 0       // coasting speed after a drag, px/s
     property real vy: 0
     clip: true
@@ -95,6 +98,12 @@ Item {
             const k = Math.pow(0.03, dt)
             port.vx *= k
             port.vy *= k
+        }
+    }
+    TapHandler {
+        onTapped: eventPoint => {
+            const p = world.mapFromItem(port, eventPoint.position.x, eventPoint.position.y)
+            port.tapped(p.x, p.y)
         }
     }
     WheelHandler {

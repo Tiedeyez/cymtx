@@ -65,6 +65,11 @@ Item {
     }
 
     function build() {
+        const started = Date.now()
+        rebuild_()
+        clock.built(Date.now() - started)
+    }
+    function rebuild_() {
         const by = {}
         for (const it of items.slice(0, maxAlbums)) {
             const k = it.artist || ""
@@ -157,6 +162,7 @@ Item {
 
     Sim {
         id: clock
+        name: "treemap"
         shown: root.visible
         onStep: dt => { awake = root.step(root.s, dt) }
         onDraw: root.draw()

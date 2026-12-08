@@ -788,5 +788,13 @@
   "Until I skip": "Indtil jeg springer over",
   "How long each stop lasts": "Hvor længe hvert stop varer",
   "Now in %1. Next skips to another country.": "Nu i %1. Næste tager dig til et andet land.",
-  "Picking a country…": "Vælger et land…"
+  "Picking a country…": "Vælger et land…",
+  "Sphere": "Kugle",
+  "By year": "Efter år",
+  "By artist": "Efter kunstner",
+  "By plays": "Efter afspilninger",
+  "Drag to spin, scroll to zoom. Bigger: on more songs.": "Træk for at dreje, rul for at zoome. Større: på flere sange.",
+  "Drag to spin, scroll to zoom. Oldest at the top, newest at the bottom.": "Træk for at dreje, rul for at zoome. Ældste øverst, nyeste nederst.",
+  "Drag to spin, scroll to zoom. A to Z from top to bottom.": "Træk for at dreje, rul for at zoome. A til Å oppefra og ned.",
+  "Drag to spin, scroll to zoom. Most played at the top.": "Træk for at dreje, rul for at zoome. Mest spillet øverst."
 }

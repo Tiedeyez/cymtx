@@ -788,5 +788,13 @@
   "Until I skip": "Hasta que salte",
   "How long each stop lasts": "Cuánto dura cada parada",
   "Now in %1. Next skips to another country.": "Ahora en %1. Siguiente te lleva a otro país.",
-  "Picking a country…": "Eligiendo un país…"
+  "Picking a country…": "Eligiendo un país…",
+  "Sphere": "Esfera",
+  "By year": "Por año",
+  "By artist": "Por artista",
+  "By plays": "Por reproducciones",
+  "Drag to spin, scroll to zoom. Bigger: on more songs.": "Arrastra para girar, desplaza para ampliar. Más grande: en más canciones.",
+  "Drag to spin, scroll to zoom. Oldest at the top, newest at the bottom.": "Arrastra para girar, desplaza para ampliar. Lo más antiguo arriba, lo más nuevo abajo.",
+  "Drag to spin, scroll to zoom. A to Z from top to bottom.": "Arrastra para girar, desplaza para ampliar. De la A a la Z de arriba abajo.",
+  "Drag to spin, scroll to zoom. Most played at the top.": "Arrastra para girar, desplaza para ampliar. Lo más escuchado arriba."
 }

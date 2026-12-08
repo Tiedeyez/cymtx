@@ -118,9 +118,9 @@ class Player : public QObject {
     Q_PROPERTY(bool normalize READ normalize WRITE setNormalize NOTIFY settingsChanged)
     Q_PROPERTY(bool calm READ calm WRITE setCalm NOTIFY settingsChanged)
     // How Albums shows the library: 0 grid, then graph, cloud, timeline,
-    // treemap and galaxy (albumViewNames()).
+    // treemap, galaxy and sphere (albumViewNames()).
     Q_PROPERTY(int albumView READ albumView WRITE setAlbumView NOTIFY settingsChanged)
-    // How Songs shows them: 0 list, then graph, cloud and galaxy (songViewNames()).
+    // How Songs shows them: 0 list, then graph, cloud, galaxy and sphere (songViewNames()).
     Q_PROPERTY(int songView READ songView WRITE setSongView NOTIFY settingsChanged)
     Q_PROPERTY(bool mono READ mono WRITE setMono NOTIFY settingsChanged)
     // 0.5 to 2.0; the pitch stays where it is.

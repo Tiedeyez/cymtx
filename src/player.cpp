@@ -500,7 +500,7 @@ void Player::setCalm(bool on) {
 }
 
 QStringList Player::albumViewNames() {
-    return {"grid", "graph", "cloud", "timeline", "treemap", "galaxy"};
+    return {"grid", "graph", "cloud", "timeline", "treemap", "galaxy", "sphere"};
 }
 
 void Player::setAlbumView(int view) {
@@ -513,7 +513,7 @@ void Player::setAlbumView(int view) {
 }
 
 QStringList Player::songViewNames() {
-    return {"list", "graph", "cloud", "galaxy"};
+    return {"list", "graph", "cloud", "galaxy", "sphere"};
 }
 
 void Player::setSongView(int view) {

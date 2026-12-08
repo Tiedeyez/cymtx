@@ -12,7 +12,7 @@ FocusScope {
     signal openAlbum(string albumId)
     signal searchFor(string text)
 
-    readonly property var viewNames: [qsTr("List"), qsTr("Graph"), qsTr("Cloud"), qsTr("Galaxy")]
+    readonly property var viewNames: [qsTr("List"), qsTr("Graph"), qsTr("Cloud"), qsTr("Galaxy"), qsTr("Sphere")]
     readonly property int view: player.songView
     function cycleView(step) { player.songView = (view + step + viewNames.length) % viewNames.length }
 
@@ -81,10 +81,11 @@ FocusScope {
                 active: root.view > 0 && root.shown
                 visible: active && tracks.count > 0
                 focus: root.view > 0
-                sourceComponent: [null, graphView, cloudView, galaxyView][root.view]
+                sourceComponent: [null, graphView, cloudView, galaxyView, sphereView][root.view]
             }
             Component { id: graphView; AlbumGraph { songs: true; items: root.snapshot; onSearchFor: t => root.searchFor(t) } }
             Component { id: cloudView; AlbumCloud { songs: true; items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
+            Component { id: sphereView; AlbumSphere { songs: true; items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
             Component { id: galaxyView; AlbumGalaxy { songs: true; items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }
         }
     }

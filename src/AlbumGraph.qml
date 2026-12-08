@@ -31,6 +31,11 @@ Item {
     Component.onCompleted: build()
 
     function build() {
+        const started = Date.now()
+        rebuild_()
+        clock.built(Date.now() - started)
+    }
+    function rebuild_() {
         // An album hangs off its first-billed artist; the others it credits
         // get a hub of their own, linked to it.
         const byArtist = {}, order = [], credits = []
@@ -259,6 +264,7 @@ Item {
 
     Sim {
         id: clock
+        name: "graph" + (root.songs ? "-songs" : "")
         shown: root.visible
         onStep: dt => {
             const st = root.s
@@ -360,6 +366,7 @@ Item {
                             const p = port.toWorld(centroid.scenePosition)
                             st.held = hub.index; st.fx = p.x; st.fy = p.y
                             st.target = 0.3
+                            port.letGo()          // the view holds still under your hand
                             root.wake()
                         } else {
                             st.held = -1
@@ -401,6 +408,7 @@ Item {
                     const st = root.s
                     st.grab = index; st.gx = st.px[index]; st.gy = st.py[index]; st.gvx = st.gvy = 0
                     st.target = 0.15
+                    port.letGo()
                     root.wake()
                 }
                 onPulled: scene => {

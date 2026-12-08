@@ -11,6 +11,7 @@ Item {
     property string artist
     property string detail       // a second line under the artist, in the tip
     property int coverSize: 128
+    property bool grows: true        // swell under the pointer (off where a transform places it)
     // Maps with physics let a cover be picked up and thrown.
     property bool draggable: false
     readonly property bool dragging: grab.active
@@ -23,7 +24,7 @@ Item {
     readonly property bool lit: hover.hovered || activeFocus
     readonly property bool playingHere: player.albumId === albumId
     z: lit ? 10 : 0
-    scale: lit && Style.motion ? 1.12 : 1
+    scale: lit && grows && Style.motion ? 1.12 : 1
     Behavior on scale { NumberAnimation { duration: Style.quick; easing.type: Easing.OutCubic } }
 
     CoverArt {
@@ -52,6 +53,8 @@ Item {
         id: grab
         enabled: dot.draggable
         target: null
+        // Once a cover is picked up, the map's own panning can't take it.
+        grabPermissions: PointerHandler.TakeOverForbidden
         cursorShape: Qt.ClosedHandCursor
         onActiveChanged: active ? dot.held() : dot.dropped(centroid.velocity)
         onCentroidChanged: if (active) dot.pulled(centroid.scenePosition)

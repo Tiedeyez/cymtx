@@ -13,7 +13,7 @@ FocusScope {
     signal chooseFolder()
     signal searchFor(string text)
 
-    readonly property var viewNames: [qsTr("Grid"), qsTr("Graph"), qsTr("Cloud"), qsTr("Timeline"), qsTr("Treemap"), qsTr("Galaxy")]
+    readonly property var viewNames: [qsTr("Grid"), qsTr("Graph"), qsTr("Cloud"), qsTr("Timeline"), qsTr("Treemap"), qsTr("Galaxy"), qsTr("Sphere")]
     readonly property int view: player.albumView
     function cycleView(step) { player.albumView = (view + step + viewNames.length) % viewNames.length }
 
@@ -92,13 +92,14 @@ FocusScope {
                 active: root.view > 0
                 visible: active && albums.count > 0
                 focus: root.view > 0
-                sourceComponent: [null, graphView, cloudView, timelineView, treemapView, galaxyView][root.view]
+                sourceComponent: [null, graphView, cloudView, timelineView, treemapView, galaxyView, sphereView][root.view]
             }
             Component { id: graphView; AlbumGraph { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
             Component { id: cloudView; AlbumCloud { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
             Component { id: timelineView; AlbumTimeline { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }
             Component { id: treemapView; AlbumTreemap { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
-            Component { id: galaxyView; AlbumGalaxy { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }
+            Component { id: sphereView; AlbumSphere { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
+        Component { id: galaxyView; AlbumGalaxy { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }
 
             GridView {
                 id: grid

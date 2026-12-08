@@ -1,4 +1,4 @@
-QT += core gui qml quick quickcontrols2 multimedia dbus concurrent network
+QT += core gui qml quick quickcontrols2 multimedia dbus concurrent network gui-private
 
 CONFIG += c++17 release link_pkgconfig
 PKGCONFIG += taglib

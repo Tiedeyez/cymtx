@@ -28,6 +28,11 @@ Item {
     Timer { id: rebuild; interval: 30; onTriggered: root.build() }
 
     function build() {
+        const started = Date.now()
+        rebuild_()
+        clock.built(Date.now() - started)
+    }
+    function rebuild_() {
         if (height <= 0) return
         const by = {}
         let lo = 9999, hi = 0
@@ -150,6 +155,7 @@ Item {
 
     Sim {
         id: clock
+        name: "timeline"
         shown: root.visible
         onStep: dt => { awake = root.step(root.s, dt) }
         onDraw: root.draw()

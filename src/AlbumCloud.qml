@@ -82,6 +82,11 @@ Item {
     }
 
     function build() {
+        const started = Date.now()
+        rebuild_()
+        clock.built(Date.now() - started)
+    }
+    function rebuild_() {
         const t = tally(), list = t.list
         const n = list.length
         const st = {
@@ -131,20 +136,9 @@ Item {
         for (const w of words) if (w.key === picked) return w
         return null
     }
-    // The selected name's songs: every song crediting it, or (counting
-    // album artists) every song on their albums.
-    function pickedPaths() {
-        const w = pickedWord
-        if (!w) return []
-        if (mode === 1 || songs) return library.pathsCrediting(w.name)
-        let out = []
-        for (const a of w.albums) out = out.concat(library.albumPaths(a.albumId))
-        return out
-    }
-
     // One tick: gravity toward the middle, then pairs that overlap are pushed
     // apart along the shallower axis, the lighter word moving more; found by
-    // sweeping words sorted by their left edge, so it stays near O(n log n).
+    // sweeping words sorted by their top edge, so it stays near O(n log n).
     function step(st, dt) {
         const n = st.n, x = st.x, y = st.y, vx = st.vx, vy = st.vy, hw = st.hw, hh = st.hh, m = st.m
         st.heat = Math.max(st.heat * 0.99, st.held >= 0 ? 0.4 : 0)
@@ -162,19 +156,20 @@ Item {
             vx[h] = (st.hx - x[h]) / dt; vy[h] = (st.hy - y[h]) / dt
             x[h] = st.hx; y[h] = st.hy
         }
+        // Sweep along y: names are wide and short, so few share a band of y.
         const order = st.order
         for (let i = 1; i < n; ++i) {   // insertion sort: nearly sorted already
-            const v = order[i], key = x[v] - hw[v]
+            const v = order[i], key = y[v] - hh[v]
             let j = i - 1
-            while (j >= 0 && x[order[j]] - hw[order[j]] > key) { order[j + 1] = order[j]; --j }
+            while (j >= 0 && y[order[j]] - hh[order[j]] > key) { order[j + 1] = order[j]; --j }
             order[j + 1] = v
         }
-        for (let pass = 0; pass < 5; ++pass)
+        for (let pass = 0; pass < 3; ++pass)
             for (let a = 0; a < n; ++a) {
-                const i = order[a], right = x[i] + hw[i]
+                const i = order[a], bottom = y[i] + hh[i]
                 for (let b = a + 1; b < n; ++b) {
                     const j = order[b]
-                    if (x[j] - hw[j] >= right) break
+                    if (y[j] - hh[j] >= bottom) break
                     const ox = hw[i] + hw[j] - Math.abs(x[i] - x[j])
                     const oy = hh[i] + hh[j] - Math.abs(y[i] - y[j])
                     if (ox <= 0 || oy <= 0) continue
@@ -216,6 +211,8 @@ Item {
 
     Sim {
         id: clock
+        maxTicks: 2
+        name: "cloud" + (root.songs ? "-songs" : "")
         shown: root.visible
         onStep: dt => { awake = root.step(root.s, dt) }
         onDraw: root.draw()
@@ -277,6 +274,7 @@ Item {
                         if (active) {
                             const p = cloudPort.toWorld(centroid.scenePosition)
                             st.held = word.index; st.hx = p.x; st.hy = p.y
+                            cloudPort.letGo()
                             clock.awake = true
                         } else {
                             st.held = -1
@@ -356,114 +354,17 @@ Item {
     }
 
     // The picked name: what it has, and what to do with it.
-    Rectangle {
+    ArtistPanel {
         id: panel
-        readonly property var w: root.pickedWord
-        visible: w !== null
+        w: root.pickedWord
+        related: Object.keys(root.near).length
+        bySongs: root.mode === 1 || root.songs
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
         anchors.margins: 12
-        width: 340
-        radius: Style.radius
-        color: Style.panel
-        border.width: 1
-        border.color: Style.line
-
-        Column {
-            id: head
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            anchors.margins: 18
-            spacing: 8
-            Item {
-                width: parent.width
-                height: name.implicitHeight
-                Text {
-                    id: name
-                    anchors.left: parent.left
-                    anchors.right: close.left
-                    textFormat: Text.PlainText
-                    text: panel.w ? Style.artistName(panel.w.name) : ""
-                    color: Style.text
-                    font.pixelSize: Style.fontTitle
-                    font.weight: Font.Bold
-                    wrapMode: Text.Wrap
-                }
-                IconButton {
-                    id: close
-                    anchors.right: parent.right
-                    anchors.top: parent.top
-                    glyph: "close"
-                    tip: qsTr("Close (Esc)")
-                    onClicked: root.picked = ""
-                }
-            }
-            Text {
-                width: parent.width
-                textFormat: Text.PlainText
-                text: panel.w ? root.statsOf(panel.w) : ""
-                color: Style.muted
-                font.pixelSize: Style.fontBody
-                wrapMode: Text.Wrap
-            }
-            Text {
-                width: parent.width
-                visible: Object.keys(root.near).length > 0
-                textFormat: Text.PlainText
-                text: qsTr("Shares albums with %n others, lit in the cloud", "", Object.keys(root.near).length)
-                color: Style.accentText
-                font.pixelSize: Style.fontSmall + 1
-                wrapMode: Text.Wrap
-            }
-            Flow {
-                width: parent.width
-                spacing: 8
-                AccentButton {
-                    text: qsTr("Play")
-                    onClicked: { const p = root.pickedPaths(); if (p.length) player.playPaths(p, 0) }
-                }
-                Button {
-                    text: qsTr("Add to queue")
-                    flat: true
-                    onClicked: { const p = root.pickedPaths(); if (p.length) player.enqueue(p) }
-                }
-                Button {
-                    text: qsTr("Search")
-                    flat: true
-                    onClicked: { const n = panel.w.name; root.picked = ""; root.searchFor(n) }
-                }
-            }
-        }
-        // Their albums, to open.
-        GridView {
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: head.bottom
-            anchors.bottom: parent.bottom
-            anchors.margins: 18
-            anchors.topMargin: 14
-            clip: true
-            cellWidth: Math.floor(width / 4)
-            cellHeight: cellWidth
-            model: panel.w ? panel.w.albums : []
-            ScrollBar.vertical: PixelScrollBar {}
-            delegate: Item {
-                required property var modelData
-                width: GridView.view.cellWidth
-                height: GridView.view.cellHeight
-                AlbumDot {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    coverSize: 128
-                    albumId: parent.modelData.albumId
-                    title: parent.modelData.title
-                    artist: parent.modelData.artist
-                    detail: parent.modelData.year > 0 ? String(parent.modelData.year) : ""
-                    onOpened: id => root.openAlbum(id)
-                }
-            }
-        }
+        onClosed: root.picked = ""
+        onOpenAlbum: id => root.openAlbum(id)
+        onSearchFor: t => root.searchFor(t)
     }
 }

@@ -13,6 +13,9 @@ notes on its GitHub release page as well.
   click shows that name's albums with Play and Add to queue; Galaxy rings
   albums by when you last played them, with Rediscover for the rim. Songs
   gets List, Graph, Cloud and Galaxy drawn from the songs themselves.
+  A seventh view, Sphere, puts every cover on a globe you can spin any way
+  (Songs: the names credited on them). Every map holds 60 fps on 2,400
+  songs; the song galaxy went from 5 to 60.
   Each has its own physics: a force-directed graph with albums on springs,
   words that fall together and can be thrown, covers that drop and bounce
   into their year, tiles on springs, and covers in real orbits. Pick
