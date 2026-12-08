@@ -3,7 +3,7 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
-## 1.3.0 (not released yet)
+## 1.3.0 (2026-12-08)
 
 - **Six ways to see your albums.** Beside the grid: a graph of artists and
   who features whom, a word cloud of artists, a timeline of covers stacked
