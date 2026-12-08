@@ -54,6 +54,7 @@
         <file alias="PodcastsPage.qml">PodcastsPage.qml</file>
         <file alias="ServersPage.qml">ServersPage.qml</file>
         <file alias="FollowPage.qml">FollowPage.qml</file>
+        <file alias="SpotifyPage.qml">SpotifyPage.qml</file>
         <file alias="SourceRow.qml">SourceRow.qml</file>
         <file alias="EqPanel.qml">EqPanel.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>

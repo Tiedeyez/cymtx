@@ -32,6 +32,7 @@
 #include "podcasts.h"
 #include "servers.h"
 #include "follow.h"
+#include "spotify.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -126,6 +127,7 @@ int main(int argc, char *argv[]) {
     Podcasts podcasts(&sources, &player);
     Servers servers(&sources, &player);
     Follow follow(&player);
+    Spotify spotify(&player);
     QObject::connect(&servers, &Servers::message, &player, &Player::message);
     QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;
@@ -133,6 +135,14 @@ int main(int argc, char *argv[]) {
     remote.addCommand("radio", [&radio](const QStringList &args) { return radio.command(args); });
     remote.addCommand("podcast", [&podcasts](const QStringList &args) { return podcasts.command(args); });
     remote.addCommand("follow", [&follow](const QStringList &args) { return follow.command(args); });
+    remote.addCommand("spotify", [&spotify](QStringList args) {
+        if (args.size() >= 2 && args[args.size() - 2] == "--secret") {
+            const QString key = args.takeLast();
+            args.removeLast();
+            args.append(key);  // setup <client id> <key>
+        }
+        return spotify.command(args);
+    });
     remote.addCommand("server", [&servers](QStringList args) {
         // A password or token arrives as the last two arguments, from the
         // CLI's standard input, never from its command line.
@@ -223,6 +233,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("podcasts", &podcasts);
     context->setContextProperty("servers", &servers);
     context->setContextProperty("follow", &follow);
+    context->setContextProperty("spotify", &spotify);
     context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);

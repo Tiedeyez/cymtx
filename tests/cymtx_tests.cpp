@@ -36,6 +36,8 @@
 #include "servers.h"
 #include "follow.h"
 #include "capture.h"
+#include "spotify.h"
+#include "websocket.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -4318,6 +4320,205 @@ private slots:
         QCOMPARE(ended.count(), 1);
         player.setExternal(nullptr);
         QCOMPARE(player.shownTitle(), QString("a"));
+    }
+
+    void websocketTalksToALocalServer() {
+        QCOMPARE(WebSocket::acceptFor("dGhlIHNhbXBsZSBub25jZQ=="), QByteArray("s3pPLMBiTxaQ9kYGzzhZRbK+xOo="));
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost, 0));
+        QByteArray fromClient;
+        QTcpSocket *peer = nullptr;
+        auto unmask = [](const QByteArray &f) {
+            const int n = quint8(f[1]) & 0x7f;
+            QByteArray out;
+            for (int i = 0; i < n; ++i)
+                out += char(f[6 + i] ^ f[2 + i % 4]);
+            return out;
+        };
+        connect(&server, &QTcpServer::newConnection, &server, [&] {
+            peer = server.nextPendingConnection();
+            connect(peer, &QTcpSocket::readyRead, peer, [&] {
+                fromClient += peer->readAll();
+                const int end = fromClient.indexOf("\r\n\r\n");
+                if (end < 0 || peer->property("up").toBool())
+                    return;
+                peer->setProperty("up", true);
+                QByteArray key;
+                for (const QByteArray &l : fromClient.left(end).split('\n'))
+                    if (l.toLower().startsWith("sec-websocket-key:"))
+                        key = l.mid(18).trimmed();
+                fromClient = fromClient.mid(end + 4);
+                peer->write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                            "Sec-WebSocket-Accept: " + WebSocket::acceptFor(key) + "\r\n\r\n");
+                // A ping, then a message in two fragments.
+                peer->write(QByteArray("\x89\x02hi", 4));
+                peer->write(QByteArray("\x01\x05{\"a\":", 7));
+                peer->write(QByteArray("\x80\x02" "1}", 4));
+            });
+        });
+        WebSocket ws;
+        QSignalSpy opened(&ws, &WebSocket::opened), text(&ws, &WebSocket::text);
+        ws.open("127.0.0.1", server.serverPort());
+        QTRY_COMPARE_WITH_TIMEOUT(opened.count(), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(text.count(), 1, 5000);
+        QCOMPARE(text.first().first().toByteArray(), QByteArray("{\"a\":1}"));
+        ws.sendText("{\"command\":\"play\"}");
+        QTRY_VERIFY_WITH_TIMEOUT(fromClient.size() >= 6 + 4 + 18, 5000);
+        // The pong to the ping came first, masked, then the text frame.
+        QCOMPARE(quint8(fromClient[0]), quint8(0x8A));
+        QCOMPARE(unmask(fromClient), QByteArray("hi"));
+        const QByteArray textFrame = fromClient.mid(8);
+        QCOMPARE(quint8(textFrame[0]), quint8(0x81));
+        QVERIFY(quint8(textFrame[1]) & 0x80);  // clients always mask
+        QCOMPARE(unmask(textFrame), QByteArray("{\"command\":\"play\"}"));
+        // Never anything but loopback.
+        WebSocket away;
+        QSignalSpy closed(&away, &WebSocket::closed);
+        away.open("93.184.216.34", 80);
+        QVERIFY(!away.connected());
+    }
+
+    void spotifyPiecesFitTogether() {
+        // RFC 7636's own example.
+        QCOMPARE(Spotify::challenge("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
+                 QString("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"));
+        const QJsonObject track = QJsonDocument::fromJson(
+            "{\"uri\":\"spotify:track:4uLU6hMCjMI75M1A2tKUQC\",\"name\":\"Song\\n\",\"duration_ms\":215000,"
+            "\"artists\":[{\"name\":\"A\"},{\"name\":\"B\"}],\"album\":{\"name\":\"Alb\",\"images\":[{\"url\":"
+            "\"https://i.scdn.co/image/abc\"}]}}").object();
+        const QVariantMap t = Spotify::parseTrack(track);
+        QCOMPARE(t.value("title").toString(), QString("Song"));
+        QCOMPARE(t.value("artist").toString(), QString("A, B"));
+        QCOMPARE(t.value("duration").toDouble(), 215.0);
+        QCOMPARE(t.value("art").toString(), QString("https://i.scdn.co/image/abc"));
+        QVERIFY(Spotify::parseTrack(QJsonObject{{"uri", "spotify:episode:x"}}).isEmpty());
+        QVERIFY(Spotify::parseTrack(QJsonObject{{"uri", "spotify:track:../../x"}}).isEmpty());
+        QVERIFY(Spotify::downloadUrl().startsWith("https://soloist-builds.spotifycdn.com/"));
+        QCOMPARE(Spotify::redirectUri(), QString("http://127.0.0.1:47853/callback"));
+        QTemporaryDir data;
+        QString host;
+        quint16 port = 0;
+        QVERIFY(!Spotify::readEndpoint(data.path(), host, port));
+        QFile a(data.filePath("ws.addr")), b(data.filePath("ws.port"));
+        QVERIFY(a.open(QIODevice::WriteOnly) && b.open(QIODevice::WriteOnly));
+        a.write("127.0.0.1\n");
+        b.write("70000\n");
+        a.close();
+        b.close();
+        QVERIFY(!Spotify::readEndpoint(data.path(), host, port));  // not a port
+        QVERIFY(b.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        b.write("41234");
+        b.close();
+        QVERIFY(Spotify::readEndpoint(data.path(), host, port));
+        QCOMPARE(host, QString("127.0.0.1"));
+        QCOMPARE(port, quint16(41234));
+        // Keys: checked, kept 0600, and gone on forget.
+        QTemporaryDir config, dir;
+        Spotify spotify(nullptr, config.path(), dir.path());
+        spotify.setup("not a client id", "x");
+        QVERIFY(!spotify.ready());
+        spotify.setup("0123456789abcdef0123456789abcdef", "a-soloist-key-0123");
+        QVERIFY(spotify.ready());
+        QVERIFY(!spotify.installed());
+        const QFileInfo keys(config.filePath("spotify.json"));
+        QCOMPARE(keys.permissions() & (QFile::ReadGroup | QFile::ReadOther), QFileDevice::Permissions());
+        spotify.forget();
+        QVERIFY(!spotify.ready());
+        QFile k(keys.filePath());
+        QVERIFY(k.open(QIODevice::ReadOnly));
+        QVERIFY(!k.readAll().contains("a-soloist-key"));
+    }
+
+    void spotifyDrivesAFakeSoloist() {
+        // A stand-in for Spotify's binary: writes its socket's address like
+        // Soloist does, then answers like it over a WebSocket.
+        QTemporaryDir config, dir, state, cache, music;
+        QTcpServer fake;
+        QVERIFY(fake.listen(QHostAddress::LocalHost, 0));
+        const QString bin = dir.filePath("bin/soloist");
+        QDir().mkpath(dir.filePath("bin"));
+        {
+            QFile f(bin);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QString("#!/bin/sh\nfor a in \"$@\"; do last=\"$p\"; p=\"$a\"; [ \"$last\" = --data-dir ] && d=\"$a\"; done\n"
+                            "mkdir -p \"$d\"; printf 127.0.0.1 > \"$d/ws.addr\"; printf %1 > \"$d/ws.port\"; exec sleep 30\n")
+                        .arg(fake.serverPort()).toUtf8());
+        }
+        QFile::setPermissions(bin, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        QList<QByteArray> commands;
+        QTcpSocket *peer = nullptr;
+        auto event = [&](const QByteArray &json) {
+            QByteArray f;
+            f += char(0x81);
+            f += char(json.size());
+            peer->write(f + json);
+        };
+        connect(&fake, &QTcpServer::newConnection, &fake, [&] {
+            peer = fake.nextPendingConnection();
+            auto *buf = new QByteArray;
+            connect(peer, &QTcpSocket::readyRead, peer, [&, buf] {
+                *buf += peer->readAll();
+                if (!peer->property("up").toBool()) {
+                    const int end = buf->indexOf("\r\n\r\n");
+                    if (end < 0)
+                        return;
+                    QByteArray key;
+                    for (const QByteArray &l : buf->left(end).split('\n'))
+                        if (l.toLower().startsWith("sec-websocket-key:"))
+                            key = l.mid(18).trimmed();
+                    *buf = buf->mid(end + 4);
+                    peer->setProperty("up", true);
+                    peer->write("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+                                "Sec-WebSocket-Accept: " + WebSocket::acceptFor(key) + "\r\n\r\n");
+                    event("{\"type\":\"auth_state\",\"logged_in\":true}");
+                }
+                while (buf->size() >= 6) {
+                    const int n = quint8((*buf)[1]) & 0x7f;
+                    if (buf->size() < 6 + n)
+                        break;
+                    QByteArray payload;
+                    for (int i = 0; i < n; ++i)
+                        payload += char((*buf)[6 + i] ^ (*buf)[2 + i % 4]);
+                    commands << payload;
+                    *buf = buf->mid(6 + n);
+                }
+            });
+        });
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        Spotify spotify(&player, config.path(), dir.path());
+        spotify.setup("0123456789abcdef0123456789abcdef", "a-soloist-key-0123");
+        QVERIFY(spotify.installed());
+        spotify.connectPlayer();
+        QTRY_VERIFY_WITH_TIMEOUT(spotify.connected(), 10000);
+        const QVariantList tracks{
+            QVariantMap{{"kind", "track"}, {"uri", "spotify:track:aaa"}, {"title", "One"}, {"artist", "X"}, {"duration", 3.0}},
+            QVariantMap{{"kind", "track"}, {"uri", "spotify:track:bbb"}, {"title", "Two"}, {"artist", "X"}, {"duration", 3.0}}};
+        spotify.play(tracks, 0);
+        QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"play\",\"type\":\"command\",\"uri\":\"spotify:track:aaa\"}"), 5000);
+        QVERIFY(player.following());
+        QCOMPARE(player.shownTitle(), QString("One"));
+        // Playing, then stopped at the end: CymtX moves on to the next.
+        event("{\"type\":\"playback_state\",\"status\":\"playing\",\"item\":{\"uri\":\"spotify:track:aaa\"},"
+              "\"position\":{\"position_ms\":0,\"speed\":1}}");
+        QTRY_VERIFY_WITH_TIMEOUT(player.shownPlaying(), 5000);
+        event("{\"type\":\"playback_state\",\"status\":\"paused\",\"item\":{\"uri\":\"spotify:track:aaa\"},"
+              "\"position\":{\"position_ms\":2900,\"speed\":0}}");
+        QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"play\",\"type\":\"command\",\"uri\":\"spotify:track:bbb\"}"), 5000);
+        QCOMPARE(player.shownTitle(), QString("Two"));
+        player.seek(1.5);
+        QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"seek\",\"position_ms\":1500,\"type\":\"command\"}"), 5000);
+        // CymtX's own music takes over: Soloist pauses, the stand-in goes.
+        const QString song = music.filePath("a.wav");
+        writeWav(song, std::vector<float>(48000, 0.1f));
+        player.setVolume(0);
+        event("{\"type\":\"playback_changed\",\"status\":\"playing\"}");
+        QTRY_VERIFY_WITH_TIMEOUT(player.shownPlaying(), 5000);
+        player.playPaths({song});
+        QVERIFY(!player.following());
+        QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"pause\",\"type\":\"command\"}"), 5000);
     }
 
 };

@@ -125,6 +125,17 @@ Follow another app (Spotify, a browser, any MPRIS player):
                                steer it. "everything" draws all that plays
   follow everything | stop
 
+Spotify (needs Premium; Soloist, Spotify's own player, plays it):
+  spotify status               What is set up and what is next
+  spotify setup <client id> --key-stdin
+                               Your Web API client ID, and your Soloist key
+                               on standard input (both from Spotify for
+                               Developers; redirect URI http://127.0.0.1:47853/callback)
+  spotify install | pair | signin | connect
+                               Download Soloist from Spotify, pair it with your
+                               account, sign in to browse, start it
+  spotify playlists | play <playlist number> | forget
+
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
   analyze <file> [--json]      Tempo, loudness and silent edges of a track
@@ -870,11 +881,25 @@ int serverCommand(QStringList args, bool json) {
     return remote("server", args, json);
 }
 
+
+// `cymtx spotify setup <client id> --key-stdin`: the Soloist key comes in on
+// standard input, never on the command line.
+int spotifyCommand(QStringList args, bool json) {
+    if (args.removeAll("--key-stdin") > 0) {
+        QTextStream in(stdin);
+        const QString key = in.readLine().trimmed();
+        if (key.isEmpty())
+            return fail("nothing came in on standard input", json);
+        return remote("spotify", args + QStringList{"--secret", key}, json);
+    }
+    return remote("spotify", args, json);
+}
+
 bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "spotify", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 
@@ -905,6 +930,8 @@ int run(const QStringList &arguments) {
         return podcastCommand(args, json);
     if (command == "server")
         return serverCommand(args, json);
+    if (command == "spotify")
+        return spotifyCommand(args, json);
     if (command == "prev")
         command = "previous";
     static const QStringList needArgument{"seek", "volume", "add", "playnext", "blend", "drift", "shuffle",

@@ -95,7 +95,8 @@ Rectangle {
                 { view: 9, glyph: "radio", label: qsTr("Radio"), key: "9" },
                 { view: 10, glyph: "podcast", label: qsTr("Podcasts"), key: "0" },
                 { view: 11, glyph: "server", label: qsTr("Servers"), key: "" },
-                { view: 12, glyph: "follow", label: qsTr("Follow"), key: "" }
+                { view: 12, glyph: "follow", label: qsTr("Follow"), key: "" },
+                { view: 13, glyph: "headphones", label: qsTr("Spotify"), key: "" }
             ]
             delegate: AbstractButton {
                 id: item
