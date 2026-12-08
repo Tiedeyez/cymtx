@@ -27,6 +27,7 @@
 #include "library.h"
 #include "lyrics.h"
 #include "player.h"
+#include "sources.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -105,6 +106,9 @@ int main(int argc, char *argv[]) {
     // CYMTX_THEME_DIR points CymtX at one theme's folder (one with a
     // colors.toml), to check how it looks without switching Omarchy to it.
     Theme theme(qEnvironmentVariable("CYMTX_THEME_DIR"));
+    // Before the library and player: they describe radio, server songs
+    // and podcasts through it, and the player listens for live titles.
+    Sources sources;
     Library library;
     Analyzer analyzer;
     Player player(&library, &analyzer);

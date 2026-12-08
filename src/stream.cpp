@@ -23,7 +23,10 @@ constexpr size_t RingFloats = size_t(Stream::SampleRate) * Stream::Channels * 6;
 }
 
 Stream::Stream(const QString &path, double startSeconds, const QString &ffmpeg)
-    : m_path(path), m_start(std::max(0.0, startSeconds)),
+    : Stream(path, StreamSpec{path, false, false}, startSeconds, ffmpeg) {}
+
+Stream::Stream(const QString &path, const StreamSpec &spec, double startSeconds, const QString &ffmpeg)
+    : m_path(path), m_spec(spec), m_start(spec.live ? 0.0 : std::max(0.0, startSeconds)),
       m_ffmpeg(ffmpeg.isEmpty() ? Safety::systemTool("ffmpeg") : ffmpeg), m_ring(RingFloats) {}
 
 Stream::~Stream() {
@@ -74,7 +77,7 @@ void Stream::run() {
     }
 
     const QByteArray program = QFile::encodeName(m_ffmpeg);
-    const QByteArray file = QFile::encodeName(m_path);
+    const QByteArray file = QFile::encodeName(m_spec.input);
     const QByteArray start = QByteArray::number(m_start, 'f', 3);
     const QByteArray rate = QByteArray::number(SampleRate);
     // -ss before -i seeks by the container index, which for audio is exact on
@@ -84,14 +87,22 @@ void Stream::run() {
     // and dropped 0.5 dB at 20 kHz; soxr puts the alias at -159 dB and stays
     // flat (tools/audio-lab/resample.py). Arch's ffmpeg is built with soxr.
     const QByteArray resample = "aresample=" + rate + ":resampler=soxr:precision=28";
-    std::vector<const char *> argv{program.constData(), "-nostdin", "-hide_banner", "-v", "error",
-                                   // A "song" that is really a playlist (HLS, concat) can't
-                                   // make ffmpeg reach the network: local files only.
-                                   "-protocol_whitelist", "file",
-                                   "-ss", start.constData(), "-i", file.constData(),
-                                   "-map", "0:a:0", "-vn", "-af", resample.constData(),
-                                   "-f", "f32le", "-ac", "2", "-ar", rate.constData(),
-                                   "pipe:1", nullptr};
+    std::vector<const char *> argv{program.constData(), "-nostdin", "-hide_banner", "-v", "error"};
+    if (m_spec.network) {
+        // The relay on 127.0.0.1 is the only address ffmpeg ever reads;
+        // CymtX itself fetches the real one (src/relay.h).
+        // No ffmpeg reconnect options: on a stream that ends they retry in a
+        // tight loop. A station that drops is restarted by the player.
+        argv.insert(argv.end(), {"-protocol_whitelist", "http,tcp", "-rw_timeout", "30000000"});
+    } else {
+        // A "song" that is really a playlist (HLS, concat) can't make
+        // ffmpeg reach the network: local files only.
+        argv.insert(argv.end(), {"-protocol_whitelist", "file"});
+    }
+    if (!m_spec.live)
+        argv.insert(argv.end(), {"-ss", start.constData()});
+    argv.insert(argv.end(), {"-i", file.constData(), "-map", "0:a:0", "-vn", "-af", resample.constData(), "-f",
+                             "f32le", "-ac", "2", "-ar", rate.constData(), "pipe:1", nullptr});
 
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);

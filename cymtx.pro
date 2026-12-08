@@ -28,7 +28,8 @@ HEADERS += \
     src/theme.h \
     src/translator.h \
     src/lyrics.h \
-    src/playlists.h
+    src/playlists.h \
+    src/net.h src/relay.h src/sources.h
 
 SOURCES += \
     src/doctor.cpp \
@@ -50,7 +51,8 @@ SOURCES += \
     src/theme.cpp \
     src/translator.cpp \
     src/lyrics.cpp \
-    src/playlists.cpp
+    src/playlists.cpp \
+    src/net.cpp src/relay.cpp src/sources.cpp
 
 RESOURCES += src/resources.qrc
 # The Turntable visual's layers (tools/turntable-layers writes them).

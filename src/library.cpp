@@ -1,4 +1,7 @@
 #include "library.h"
+#include "net.h"
+#include "sources.h"
+#include <QBuffer>
 #include "safety.h"
 
 #include <QCryptographicHash>
@@ -128,6 +131,11 @@ Track fromJson(const QJsonArray &a) {
 // Album cover sources, readable from the image provider's worker threads.
 QMutex coverLock;
 QHash<QString, Covers::Source> coverSources;
+struct RemoteCover {
+    QUrl url;
+    QList<QPair<QByteArray, QByteArray>> headers;
+};
+QHash<QString, RemoteCover> remoteCovers;
 
 QString coverCacheDirectory() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/cymtx/covers";
@@ -142,19 +150,52 @@ void setSources(QHash<QString, Source> sources) {
     coverSources = std::move(sources);
 }
 
+void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers) {
+    if (id.isEmpty() || !Net::allowedUrl(url))
+        return;
+    QMutexLocker lock(&coverLock);
+    remoteCovers.insert(id, RemoteCover{url, headers});
+}
+
 QImage load(const QString &albumId, int size) {
     Source source;
+    RemoteCover remote;
     {
         QMutexLocker lock(&coverLock);
         const auto it = coverSources.constFind(albumId);
-        if (it == coverSources.constEnd())
-            return {};
-        source = it.value();
+        if (it != coverSources.constEnd()) {
+            source = it.value();
+        } else {
+            const auto r = remoteCovers.constFind(albumId);
+            if (r == remoteCovers.constEnd())
+                return {};
+            remote = r.value();
+        }
     }
     const QString cached = QString("%1/%2-%3.jpg").arg(coverCacheDirectory(), albumId).arg(size);
     QImage image;
     if (QFileInfo::exists(cached) && image.load(cached))
         return image;
+
+    if (remote.url.isValid()) {
+        // Worker thread (the image provider's pool): a blocking fetch with
+        // the usual limits, decoded with Qt's image readers only.
+        Net::Request request;
+        request.url = remote.url;
+        request.headers = remote.headers;
+        request.maxBytes = 8 << 20;
+        request.timeoutMs = 12000;
+        const Net::Reply reply = Net::fetchBlocking(request);
+        if (reply.ok()) {
+            QImageReader reader;
+            QBuffer buffer;
+            buffer.setData(reply.body);
+            buffer.open(QIODevice::ReadOnly);
+            reader.setDevice(&buffer);
+            reader.setAllocationLimit(256);
+            image = reader.read();
+        }
+    }
 
     if (!source.file.isEmpty()) {
         QImageReader reader(source.file);
@@ -740,6 +781,14 @@ const Album *Library::album(const QString &id) const {
 }
 
 Track Library::describe(const QString &path) const {
+    if (Sources::isRemote(path)) {
+        Track t;
+        if (Sources *sources = Sources::instance(); sources && sources->describe(path, t))
+            return t;
+        t.path = path;
+        t.title = path.section(':', 0, 0);
+        return t;
+    }
     if (const Track *t = track(path))
         return *t;
     Track t = readTrack(path);

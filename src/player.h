@@ -84,6 +84,8 @@ class Player : public QObject {
     Q_PROPERTY(QString albumId READ albumId NOTIFY currentChanged)
     Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
     Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY currentChanged)
+    // Internet radio: no end, no seeking.
+    Q_PROPERTY(bool live READ live NOTIFY currentChanged)
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(double duration READ duration NOTIFY currentChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
@@ -139,6 +141,7 @@ public:
     QString albumId() const;
     bool playing() const { return m_playing; }
     bool hasTrack() const { return m_index >= 0 && m_index < m_queue.size(); }
+    bool live() const;
     double position() const { return m_position; }
     double duration() const;
     double volume() const { return m_volume; }
@@ -251,6 +254,7 @@ private:
     };
 
     void tick();
+    Stream *makeStream(const QString &path, double at);
     void startTrack(int index, double at, bool autoplay);
     void prepareNext();
     void dropPrepared();
@@ -327,4 +331,6 @@ private:
     bool m_sleepFading = false;
     double m_sleepVolume = 0;
     QString m_problem, m_audioProblem;
+    static constexpr int MaxLiveRetries = 5;
+    int m_liveRetries = 0;
 };

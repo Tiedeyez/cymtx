@@ -8,6 +8,7 @@
 #include <QQuickAsyncImageProvider>
 #include <QStringList>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantMap>
 #include <atomic>
 #include <memory>
@@ -46,6 +47,9 @@ QString ensure(const QString &albumId, int size = 512);
 // nothing decoded or written.
 QString cached(const QString &albumId, int size = 512);
 QImage load(const QString &albumId, int size);
+// A cover on the web (radio logos, server and podcast art), fetched with
+// net.h's limits the first time it is shown and cached like the others.
+void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers);
 }
 
 // Every track under the music folders. Scanning runs on a worker thread and

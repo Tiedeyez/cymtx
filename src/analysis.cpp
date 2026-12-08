@@ -1,4 +1,5 @@
 #include "analysis.h"
+#include "sources.h"
 #include "safety.h"
 
 #include <QDir>
@@ -387,7 +388,8 @@ bool Analyzer::needsWork(const QString &path) const {
 }
 
 void Analyzer::prioritize(const QString &path) {
-    if (path.isEmpty() || path == m_running || !needsWork(path))
+    // Radio, server songs and podcasts are never fetched just to be measured.
+    if (path.isEmpty() || Sources::isRemote(path) || path == m_running || !needsWork(path))
         return;
     m_urgent.removeAll(path);
     m_urgent.prepend(path);
@@ -397,7 +399,7 @@ void Analyzer::prioritize(const QString &path) {
 void Analyzer::enqueue(const QStringList &paths) {
     for (const QString &path : paths) {
         // Songs analysed before true peak was measured go round once more.
-        if (needsWork(path) && !m_queue.contains(path))
+        if (!Sources::isRemote(path) && needsWork(path) && !m_queue.contains(path))
             m_queue.append(path);
     }
     emit progress();

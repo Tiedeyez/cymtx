@@ -27,6 +27,9 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <mutex>
+#include "relay.h"
+#include "sources.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -118,6 +121,128 @@ bool waitDecoded(Stream &s) {
     while (!s.decoded() && t.elapsed() < 60000)
         QThread::msleep(5);
     return s.decoded();
+}
+
+// A web server for the relay tests, on its own thread so it answers while a
+// test waits: one file, Range requests, an optional required header, and an
+// ICY mode that puts a song title into the stream like a radio station.
+class TestHttpServer {
+public:
+    QByteArray body;
+    QByteArray requiredHeader;  // "name: value" the request must carry
+    int icyInterval = 0;
+    QByteArray icyTitle;
+    QStringList ranges;         // Range headers seen
+    QStringList paths;
+    std::mutex lock;
+
+    TestHttpServer() : m_context(new QObject) {
+        m_context->moveToThread(&m_thread);
+        m_thread.start();
+        QMetaObject::invokeMethod(m_context, [this] {
+            m_server = new QTcpServer(m_context);
+            m_server->listen(QHostAddress::LocalHost, 0);
+            QObject::connect(m_server, &QTcpServer::newConnection, m_context, [this] {
+                while (QTcpSocket *s = m_server->nextPendingConnection())
+                    serve(s);
+            });
+        }, Qt::BlockingQueuedConnection);
+    }
+    ~TestHttpServer() {
+        QMetaObject::invokeMethod(m_context, [this] { delete m_context; }, Qt::BlockingQueuedConnection);
+        m_thread.quit();
+        m_thread.wait();
+    }
+    QString url(const QString &path = "/song") const {
+        return QString("http://127.0.0.1:%1%2").arg(m_server->serverPort()).arg(path);
+    }
+
+private:
+    void serve(QTcpSocket *s) {
+        QObject::connect(s, &QTcpSocket::disconnected, s, &QObject::deleteLater);
+        auto *buffer = new QByteArray;
+        QObject::connect(s, &QObject::destroyed, [buffer] { delete buffer; });
+        QObject::connect(s, &QTcpSocket::readyRead, s, [this, s, buffer] {
+            buffer->append(s->readAll());
+            const int end = buffer->indexOf("\r\n\r\n");
+            if (end < 0 || s->property("done").toBool())
+                return;
+            s->setProperty("done", true);
+            const QList<QByteArray> lines = buffer->left(end).split('\n');
+            QByteArray range;
+            bool authorised = requiredHeader.isEmpty();
+            for (const QByteArray &l : lines.mid(1)) {
+                const QByteArray t = l.trimmed();
+                if (t.toLower().startsWith("range:"))
+                    range = t.mid(6).trimmed();
+                if (!requiredHeader.isEmpty() && t == requiredHeader)
+                    authorised = true;
+            }
+            {
+                std::lock_guard g(lock);
+                paths << QString::fromLatin1(lines.value(0).split(' ').value(1));
+                if (!range.isEmpty())
+                    ranges << QString::fromLatin1(range);
+            }
+            if (!authorised) {
+                s->write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                s->disconnectFromHost();
+                return;
+            }
+            if (icyInterval > 0) {
+                QByteArray out = "HTTP/1.1 200 OK\r\nContent-Type: audio/wav\r\nicy-metaint: " +
+                                 QByteArray::number(icyInterval) + "\r\nConnection: close\r\n\r\n";
+                QByteArray meta = "StreamTitle='" + icyTitle + "';";
+                while (meta.size() % 16)
+                    meta.append('\0');
+                for (qsizetype i = 0; i < body.size(); i += icyInterval) {
+                    out += body.mid(i, icyInterval);
+                    if (i + icyInterval <= body.size()) {
+                        if (i == 0) {
+                            out += char(meta.size() / 16);
+                            out += meta;
+                        } else {
+                            out += char(0);
+                        }
+                    }
+                }
+                s->write(out);
+                s->disconnectFromHost();
+                return;
+            }
+            qsizetype from = 0;
+            if (range.startsWith("bytes="))
+                from = range.mid(6).split('-').value(0).toLongLong();
+            from = std::clamp<qsizetype>(from, 0, body.size());
+            const QByteArray part = body.mid(from);
+            QByteArray head = from > 0 ? "HTTP/1.1 206 Partial Content\r\n" : "HTTP/1.1 200 OK\r\n";
+            head += "Content-Type: audio/wav\r\nAccept-Ranges: bytes\r\nContent-Length: " +
+                    QByteArray::number(part.size()) + "\r\n";
+            if (from > 0)
+                head += "Content-Range: bytes " + QByteArray::number(from) + "-" +
+                        QByteArray::number(body.size() - 1) + "/" + QByteArray::number(body.size()) + "\r\n";
+            s->write(head + "Connection: close\r\n\r\n" + part);
+            s->disconnectFromHost();
+        });
+    }
+    QThread m_thread;
+    QObject *m_context;
+    QTcpServer *m_server = nullptr;
+};
+
+// Counts every frame a stream delivers until it ends.
+long long drainFrames(Stream &s) {
+    std::vector<float> buffer(4096 * Stream::Channels);
+    long long frames = 0;
+    QElapsedTimer t;
+    t.start();
+    while (!s.drained() && !s.failed() && t.elapsed() < 30000) {
+        const int got = s.read(buffer.data(), 4096);
+        frames += got;
+        if (got == 0)
+            QThread::msleep(2);
+    }
+    return frames;
 }
 
 }
@@ -3465,6 +3590,170 @@ private slots:
         QCOMPARE(call({"show", "Leg day"}).value("songs").toArray().size(), 2);
         QVERIFY(!call({"frobnicate", "Leg day"}).value("ok").toBool());
         player.flush();
+    }
+
+    // ---- sources: radio, servers and podcasts through the relay ----
+
+    void icyFilterSplitsTitlesFromAudio() {
+        QByteArray audio1(16, 'a'), audio2(16, 'b'), audio3(16, 'c');
+        QByteArray meta = "StreamTitle='Artist - It's a Song';StreamUrl='';";
+        while (meta.size() % 16)
+            meta.append('\0');
+        const QByteArray wire = audio1 + char(meta.size() / 16) + meta + audio2 + char(0) + audio3;
+        Relay::IcyFilter filter(16);
+        QByteArray out;
+        // In awkward pieces, as a network delivers it.
+        for (qsizetype i = 0; i < wire.size(); i += 7)
+            out += filter.feed(wire.mid(i, 7));
+        QCOMPARE(out, audio1 + audio2 + audio3);
+        QCOMPARE(filter.titles(), QStringList{"Artist - It's a Song"});
+        QCOMPARE(Relay::IcyFilter::parseTitle("StreamTitle='bad\x01 \n  name';"), QString("bad name"));
+        QCOMPARE(Relay::IcyFilter::parseTitle("StreamUrl='x';"), QString());
+    }
+
+    void sourcesKnowRemoteItemsAcrossARestart() {
+        QTemporaryDir state;
+        QVERIFY(Sources::isRemote("radio:abc"));
+        QVERIFY(Sources::isRemote("sub:home:42"));
+        QVERIFY(!Sources::isRemote("/music/radio:abc.mp3"));
+        QVERIFY(!Sources::isRemote("http://example.com/a.mp3"));
+        QVERIFY(!Sources::isRemote("evil:thing"));
+        {
+            Sources sources(state.path());
+            Track t;
+            t.title = "  Night   FM \n";
+            t.genre = "jazz";
+            sources.remember("radio:abc", t, {}, true);
+            Track song;
+            song.title = "Song";
+            song.artist = "Band";
+            song.duration = 201.5;
+            sources.remember("sub:home:42", song);
+            sources.remember("/not/remote.mp3", song);
+            QVERIFY(!sources.known("/not/remote.mp3"));
+        }
+        Sources again(state.path());
+        Track out;
+        QVERIFY(again.describe("radio:abc", out));
+        QCOMPARE(out.title, QString("Night FM"));
+        QVERIFY(again.live("radio:abc"));
+        QVERIFY(again.describe("sub:home:42", out));
+        QCOMPARE(out.artist, QString("Band"));
+        QCOMPARE(out.duration, 201.5);
+        QVERIFY(!again.live("sub:home:42"));
+        // The library describes them through Sources too.
+        QTemporaryDir cache, music;
+        Library library({music.path()}, cache.path(), state.path());
+        QCOMPARE(library.describe("sub:home:42").title, QString("Song"));
+        QCOMPARE(library.describe("radio:missing").title, QString("radio"));
+    }
+
+    void relayPlaysAServerSongAndSeeksWithoutItsToken() {
+        QTemporaryDir dir, state;
+        const QString wav = dir.filePath("song.wav");
+        std::vector<float> mono(48000 * 3);
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] = 0.3f * float(std::sin(2 * Pi * 440 * double(i) / 48000));
+        writeWav(wav, mono);
+        QFile f(wav);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        TestHttpServer server;
+        server.body = f.readAll();
+        server.requiredHeader = "X-Token: secret-token";
+        Sources sources(state.path());
+        const QString url = server.url("/stream?id=42");
+        sources.setProvider("sub", {[url](const QString &, RelayTarget &target, bool &live, QString &) {
+                                        target.url = QUrl(url);
+                                        target.headers = {{"X-Token", "secret-token"}};
+                                        live = false;
+                                        return true;
+                                    },
+                                    {}});
+        StreamSpec spec;
+        QString error;
+        QVERIFY2(sources.open("sub:home:42", spec, error), qPrintable(error));
+        QVERIFY(spec.network);
+        QVERIFY(spec.input.startsWith("http://127.0.0.1:"));
+        QVERIFY(!spec.input.contains("secret"));
+        QVERIFY(!spec.input.contains("stream?id"));
+        Stream whole("sub:home:42", spec, 0);
+        whole.start();
+        const long long all = drainFrames(whole);
+        QVERIFY2(!whole.failed(), qPrintable(whole.error()));
+        QVERIFY2(std::abs(all - 3 * 48000) < 2000, qPrintable(QString::number(all)));
+        QCOMPARE(whole.path(), QString("sub:home:42"));
+
+        StreamSpec again;
+        QVERIFY(sources.open("sub:home:42", again, error));
+        Stream half("sub:home:42", again, 2.0);
+        half.start();
+        const long long rest = drainFrames(half);
+        QVERIFY2(std::abs(rest - 48000) < 2000, qPrintable(QString::number(rest)));
+        std::lock_guard g(server.lock);
+        QVERIFY2(!server.ranges.isEmpty(), "ffmpeg seeked with a Range request");
+        QVERIFY(server.paths.contains("/stream?id=42"));
+    }
+
+    void relayRefusesStrangersAndOtherSchemes() {
+        RelayTarget t;
+        t.url = QUrl("file:///etc/passwd");
+        QVERIFY(Relay::instance()->publish(t).isEmpty());
+        t.url = QUrl("http://user:pw@example.com/");
+        QVERIFY(Relay::instance()->publish(t).isEmpty());
+        RelayTarget out;
+        QVERIFY(!Relay::instance()->lookup("/wrong/1", out));
+        // A guessed id under the right secret is just a 404, never another file.
+        t.url = QUrl("http://127.0.0.1:9/");
+        const QString url = Relay::instance()->publish(t);
+        QVERIFY(Relay::instance()->lookup(QUrl(url).path().toLatin1(), out));
+        QVERIFY(!Relay::instance()->lookup((QUrl(url).path() + "9").toLatin1(), out));
+        // A failing source makes a stream that has failed, with a reason.
+        QTemporaryDir state;
+        Sources sources(state.path());
+        StreamSpec spec;
+        QString error;
+        QVERIFY(!sources.open("plex:none:1", spec, error));
+        QVERIFY(!error.isEmpty());
+    }
+
+    void radioTitlesComeFromTheStream() {
+        QTemporaryDir dir, state;
+        const QString wav = dir.filePath("live.wav");
+        writeWav(wav, std::vector<float>(48000 * 2, 0.1f));
+        QFile f(wav);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        TestHttpServer server;
+        server.body = f.readAll();
+        server.icyInterval = 8192;
+        server.icyTitle = "Test Artist - Test Song";
+        Sources sources(state.path());
+        Track station;
+        station.title = "Test FM";
+        sources.remember("radio:test", station, {}, true);
+        const QString url = server.url("/live");
+        sources.setProvider("radio", {[url](const QString &, RelayTarget &target, bool &live, QString &) {
+                                          target.url = QUrl(url);
+                                          live = true;
+                                          return true;
+                                      },
+                                      {}});
+        QSignalSpy titles(&sources, &Sources::liveTitleChanged);
+        StreamSpec spec;
+        QString error;
+        QVERIFY(sources.open("radio:test", spec, error));
+        QVERIFY(spec.live);
+        Stream stream("radio:test", spec, 5);
+        stream.start();
+        QTRY_VERIFY_WITH_TIMEOUT(titles.count() > 0, 10000);
+        Track now;
+        QVERIFY(sources.describe("radio:test", now));
+        QCOMPARE(now.artist, QString("Test Artist"));
+        QCOMPARE(now.title, QString("Test Song"));
+        QCOMPARE(now.album, QString("Test FM"));
+        // The metadata never reaches ffmpeg: the audio decodes cleanly.
+        const long long frames = drainFrames(stream);
+        QVERIFY2(!stream.failed(), qPrintable(stream.error()));
+        QVERIFY2(std::abs(frames - 2 * 48000) < 2000, qPrintable(QString::number(frames)));
     }
 
 };

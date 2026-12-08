@@ -1,4 +1,5 @@
 #include "player.h"
+#include "sources.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -154,6 +155,15 @@ Player::Player(Library *library, Analyzer *analyzer, const QString &stateDirecto
     m_tick.setInterval(33);
     connect(&m_tick, &QTimer::timeout, this, &Player::tick);
     m_tick.start();
+    if (Sources *sources = Sources::instance()) {
+        // A station names its next song in the stream itself.
+        connect(sources, &Sources::liveTitleChanged, this, [this](const QString &uri) {
+            if (!hasTrack() || uri != currentPath())
+                return;
+            m_currentTrack = m_library->describe(uri);
+            emit currentChanged();
+        });
+    }
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(1500);
     connect(&m_saveTimer, &QTimer::timeout, this, &Player::save);
@@ -556,6 +566,32 @@ void Player::updateGain(int deck, const QString &path) {
     m_engine.setTrackGain(deck, float(db));
 }
 
+Stream *Player::makeStream(const QString &path, double at) {
+    if (Sources::isRemote(path)) {
+        StreamSpec spec;
+        QString error;
+        Sources *sources = Sources::instance();
+        if (!sources || !sources->open(path, spec, error)) {
+            auto *broken = new Stream(path, StreamSpec{}, 0);
+            broken->failNow(error.isEmpty() ? tr("CymtX can't play this.") : error);
+            return broken;
+        }
+        auto *stream = new Stream(path, spec, at);
+        stream->start();
+        return stream;
+    }
+    auto *stream = new Stream(path, at);
+    stream->start();
+    return stream;
+}
+
+bool Player::live() const {
+    if (!hasTrack() || !Sources::isRemote(currentPath()))
+        return false;
+    const Sources *sources = Sources::instance();
+    return sources && sources->live(currentPath());
+}
+
 void Player::dropPrepared() {
     if (m_preparedIndex < 0 && m_preparedPath.isEmpty())
         return;
@@ -574,8 +610,7 @@ void Player::startTrack(int index, double at, bool autoplay) {
     dropPrepared();
     const QString path = m_queue[index];
     const int deck = 1 - m_active;
-    auto *stream = new Stream(path, at);
-    stream->start();
+    Stream *stream = makeStream(path, at);
     m_streams[deck] = stream;
     updateGain(deck, path);
     m_engine.load(deck, stream);
@@ -597,6 +632,8 @@ void Player::startTrack(int index, double at, bool autoplay) {
 
 // Everything that follows the current track changing, however it changed.
 void Player::advanceTo(int index) {
+    if (index != m_index || !live())
+        m_liveRetries = 0;
     m_index = index;
     m_currentTrack = m_library->describe(currentPath());
     m_counted = false;
@@ -654,8 +691,7 @@ void Player::prepareNext() {
     // Blend skips the next track's silent lead-in; gapless keeps every sample.
     if (m_blend && m_analyzer->lookup(path, a) && a.audibleStart > 0.2 && a.audibleStart < 12)
         start = a.audibleStart;
-    auto *stream = new Stream(path, start);
-    stream->start();
+    Stream *stream = makeStream(path, start);
     m_streams[deck] = stream;
     updateGain(deck, path);
     m_engine.load(deck, stream);
@@ -818,7 +854,19 @@ void Player::tick() {
             m_streams[m_active] = nullptr;
             const int prepared = m_preparedIndex;
             const int prepDeck = 1 - m_active;
-            if (prepared >= 0 && m_streams[prepDeck]) {
+            if (live() && m_liveRetries < MaxLiveRetries) {
+                // A station that drops (a network blip, a server restart)
+                // is dialled again, waiting a little longer each time.
+                ++m_liveRetries;
+                const int index = m_index;
+                emit message(tr("Reconnecting to %1…").arg(m_library->describe(currentPath()).album.isEmpty()
+                                                              ? title()
+                                                              : m_library->describe(currentPath()).album));
+                QTimer::singleShot(std::min(2000 * m_liveRetries, 10000), this, [this, index] {
+                    if (m_index == index && m_playing && !m_streams[m_active])
+                        startTrack(index, 0, true);
+                });
+            } else if (prepared >= 0 && m_streams[prepDeck]) {
                 // Blend was due but couldn't start in time: cut to it.
                 m_engine.playNow(prepDeck);
                 m_active = prepDeck;
@@ -837,6 +885,9 @@ void Player::tick() {
     Stream *current = m_pendingDeck >= 0 ? nullptr : m_streams[m_active];
     if (current) {
         const double position = current->position();
+        // Half a minute of a station playing again earns back its retries.
+        if (m_liveRetries && position > 30)
+            m_liveRetries = 0;
         const double delta = position - m_position;
         if (m_playing && delta > 0 && delta < 1)
             m_listened += delta;
@@ -1024,7 +1075,7 @@ void Player::previous() {
 }
 
 void Player::seek(double seconds) {
-    if (!hasTrack())
+    if (!hasTrack() || live())
         return;
     const double length = duration();
     seconds = std::clamp(seconds, 0.0, length > 1 ? length - 0.5 : std::max(0.0, seconds));
