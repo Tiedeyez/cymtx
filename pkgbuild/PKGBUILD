@@ -1,6 +1,6 @@
 pkgname=cymtx
 pkgver=1.3.0
-pkgrel=3
+pkgrel=4
 pkgdesc='Music you can see. A music player for Omarchy: your library, mixed like a DJ would, drawn in sand by its own sound'
 arch=('x86_64' 'aarch64')
 license=('MIT' 'CC-BY-SA-4.0')
