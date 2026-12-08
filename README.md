@@ -246,8 +246,9 @@ and the visuals included) unless it says otherwise. See
   it once. Your keys stay on this computer and go only to Spotify: the
   Soloist key is handed to Soloist privately and never appears on a
   command line.
-- **Phone remote**. A small page for your phone with what is playing,
-  play/pause, skip, seek, volume and the queue. It stays on this computer
+- **CymtX on your phone**. A phone app (add it to the Home Screen) with
+  your library, playlists, radio, podcasts, the queue, Now Playing and the
+  sound settings. It stays on this computer
   until you share it to your tailnet, and needs its own secret link even
   then. **Play on this phone** makes the phone the speaker: the same mix,
   about two seconds behind, with lock screen controls.

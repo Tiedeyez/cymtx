@@ -739,5 +739,6 @@
   "Phone (the phone remote)": "Teléfono (el mando del teléfono)",
   "ffmpeg is missing, so CymtX can't play on the phone.": "Falta ffmpeg, así que CymtX no puede reproducir en el teléfono.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg no se inició, así que CymtX no puede reproducir en el teléfono.",
-  "The phone stream's encoder stopped.": "El codificador de la transmisión al teléfono se detuvo."
+  "The phone stream's encoder stopped.": "El codificador de la transmisión al teléfono se detuvo.",
+  "From my phone": "Desde mi móvil"
 }

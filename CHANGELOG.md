@@ -27,8 +27,11 @@ notes on its GitHub release page as well.
   levelling leave it alone. Your Soloist key goes to Soloist once, privately
   (never on a command line), and CymtX doesn't keep it; Soloist 1.4.0 or
   later is required for that.
-- **Phone remote.** A small page for your phone, on your tailnet only when
-  you share it, behind a secret link and your Tailscale login.
+- **CymtX on your phone.** A full phone app, on your tailnet only when you
+  share it, behind a secret link and your Tailscale login: albums, artists
+  and song search, playlists, radio, podcasts, the queue (reorder, remove),
+  Now Playing and the sound settings, in your Omarchy theme's accent. Add
+  it to the Home Screen from Safari's Share menu.
 - **Play on your phone.** The phone remote can be the speaker: "Play on
   this phone" streams CymtX's own mix (crossfades, EQ and all) to the page,
   and the computer goes quiet; "Play on the computer" brings it back. Lock

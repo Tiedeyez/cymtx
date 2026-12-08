@@ -3,7 +3,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QCryptographicHash>
+#include <QFutureWatcher>
 #include <QJsonArray>
+#include <QtConcurrent>
 #include <QJsonDocument>
 #include <QPointer>
 #include <QProcess>
@@ -15,156 +18,45 @@
 #include <QUrl>
 #include "audiooutput.h"
 #include "library.h"
+#include "playlists.h"
+#include "podcasts.h"
+#include "radio.h"
+#include "theme.h"
 #include "player.h"
 #include "safety.h"
 
 namespace {
 constexpr int MaxHeader = 8192;
-constexpr int MaxBody = 4096;
+constexpr int MaxBody = 65536;
 constexpr qint64 PhoneAudioBacklog = 256 * 1000 / 8 * 10;  // ten seconds at 256 kbit/s
 
-const char *Page = R"PAGE(<!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0d0c10"><title>CymtX</title>
-<style>
-:root{color-scheme:dark;--bg:#0d0c10;--raised:#1a1820;--text:#ece8f2;--muted:#9a94a6;--accent:#c792ea}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.4 system-ui,sans-serif;
-padding:env(safe-area-inset-top) 16px 24px}
-.cover{width:100%;max-width:420px;aspect-ratio:1;display:block;margin:16px auto;border-radius:8px;background:var(--raised);object-fit:cover}
-h1{font-size:22px;margin:4px 0 0}p{margin:2px 0;color:var(--muted)}
-.bar{height:6px;background:var(--raised);border-radius:3px;margin:14px 0 4px;position:relative}
-.fill{height:100%;background:var(--accent);border-radius:3px;width:0}
-.times{display:flex;justify-content:space-between;color:var(--muted);font:13px ui-monospace,monospace}
-.row{display:flex;gap:12px;justify-content:center;margin:16px 0}
-button{background:var(--raised);color:var(--text);border:0;border-radius:10px;padding:14px 20px;font-size:18px;min-width:64px}
-button.big{background:var(--accent);color:#14111a;min-width:96px}
-.where{display:flex;gap:8px;margin:12px 0 4px}.where button{flex:1;font-size:15px;padding:10px}
-.where button.on{background:var(--accent);color:#14111a}
-button svg{width:26px;height:26px;fill:currentColor;display:block;margin:auto}
-input[type=range]{width:100%;accent-color:var(--accent)}
-li{list-style:none;padding:10px 4px;border-bottom:1px solid var(--raised)}ul{padding:0}li.now{color:var(--accent)}
-.err{color:#ff8080}
-</style></head><body>
-<img class="cover" id="cover" alt="">
-<h1 id="title">CymtX</h1><p id="artist"></p><p id="album"></p>
-<div class="bar" id="bar"><div class="fill" id="fill"></div></div>
-<div class="times"><span id="pos"></span><span id="len"></span></div>
-<div class="row">
-<button id="prev" aria-label="Previous"><svg viewBox="0 0 24 24"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg></button>
-<button class="big" id="toggle" aria-label="Play or pause"><svg viewBox="0 0 24 24"><path id="toggleIcon" d="M8 5v14l11-7z"/></svg></button>
-<button id="next" aria-label="Next"><svg viewBox="0 0 24 24"><path d="M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z"/></svg></button>
-</div>
-<label>Volume<input type="range" min="0" max="100" id="vol"></label>
-<div class="where" role="group" aria-label="Play on">
-<button id="here">Play on this phone</button><button id="there">Play on the computer</button>
-</div>
-<p id="whereNote"></p>
-<audio id="audio" preload="none"></audio>
-<p class="err" id="err"></p>
-<ul id="queue"></ul>
-<script src="app.js"></script>
-</body></html>
-)PAGE";
+// The app's files, built into CymtX (src/phone/): nothing is fetched
+// from anywhere else, and the page's CSP says so.
+struct Asset {
+    const char *name, *file, *type;
+};
+constexpr Asset Assets[] = {
+    {"", ":/phone/index.html", "text/html; charset=utf-8"},
+    {"index.html", ":/phone/index.html", "text/html; charset=utf-8"},
+    {"app.js", ":/phone/app.js", "text/javascript; charset=utf-8"},
+    {"app.css", ":/phone/app.css", "text/css; charset=utf-8"},
+    {"manifest.webmanifest", ":/phone/manifest.webmanifest", "application/manifest+json"},
+    {"icon-180.png", ":/phone/icon-180.png", "image/png"},
+    {"icon-512.png", ":/phone/icon-512.png", "image/png"},
+};
 
-const char *Script = R"JS(
-// Everything shown is set with textContent: titles come from music files
-// and the network, never markup.
-const $ = id => document.getElementById(id);
-const clock = s => { s = Math.max(0, Math.floor(s || 0)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
-let status = {}, coverKey = "", onPhone = false, userPaused = false, retry = 0;
-const audio = $("audio");
-// The phone plays CymtX's own mix as one endless MP3 stream; a fresh request
-// each time starts at "now" instead of replaying what was buffered.
-function listen() {
-  userPaused = false;
-  audio.src = "listen.mp3?" + Date.now();
-  audio.play().catch(() => { $("whereNote").textContent = "Tap Play on this phone to start the sound."; });
+// What of the player's status goes to the phone: by name, so nothing new
+// (a path, say) leaks out because the status grew.
+const char *StatusKeys[] = {"playing", "title",  "artist", "album",  "position", "duration", "volume", "index",
+                            "queue",   "blend",  "drift",  "shuffle", "repeat",  "normalize", "mono",  "speed",
+                            "live",    "sleep",  "following", "problem", "library"};
+
+QJsonArray capped(const QVariantList &list, int cap) {
+    QJsonArray out;
+    for (int i = 0; i < list.size() && i < cap; ++i)
+        out.append(QJsonValue::fromVariant(list[i]));
+    return out;
 }
-function silence() { audio.pause(); audio.removeAttribute("src"); audio.load(); }
-async function send(cmd, value) {
-  try {
-    await fetch("api/" + cmd, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ value }) });
-    refresh();
-  } catch (e) { $("err").textContent = "CymtX didn't answer."; }
-}
-async function refresh() {
-  try {
-    const r = await fetch("api/status", { cache: "no-store" });
-    if (!r.ok) throw new Error(r.status);
-    const d = await r.json();
-    status = d.status || {};
-    $("err").textContent = "";
-    $("title").textContent = status.title || "Nothing playing";
-    $("artist").textContent = status.artist || "";
-    $("album").textContent = status.album || "";
-    $("pos").textContent = clock(status.position);
-    $("len").textContent = status.live ? "LIVE" : clock(status.duration);
-    $("fill").style.width = status.duration > 0 ? Math.min(100, 100 * status.position / status.duration) + "%" : "0";
-    onPhone = status.output === "phone";
-    $("here").className = onPhone ? "on" : "";
-    $("there").className = onPhone ? "" : "on";
-    $("whereNote").textContent = onPhone && status.following ? "Spotify and the apps CymtX follows play on the computer only; the phone gets CymtX's own music." : onPhone ? "Playing on this phone, about two seconds behind the controls. Keep this page open; the lock screen controls work too." : "";
-    if (!onPhone && audio.getAttribute("src")) silence();
-    if ("mediaSession" in navigator && onPhone) {
-      navigator.mediaSession.playbackState = status.playing ? "playing" : "paused";
-    }
-    $("toggleIcon").setAttribute("d", status.playing ? "M6 19h4V5H6v14zm8-14v14h4V5h-4z" : "M8 5v14l11-7z");
-    if (document.activeElement !== $("vol")) $("vol").value = status.volume || 0;
-    const key = (status.path || "") + (status.title || "");
-    if (key !== coverKey) {
-      coverKey = key;
-      const art = "api/cover?" + Date.now();
-      $("cover").src = art;
-      if ("mediaSession" in navigator && "MediaMetadata" in window)
-        navigator.mediaSession.metadata = new MediaMetadata({ title: status.title || "CymtX", artist: status.artist || "",
-          album: status.album || "", artwork: [{ src: art, sizes: "512x512", type: "image/jpeg" }] });
-    }
-    const list = $("queue");
-    list.replaceChildren(...(d.queue || []).map((q, i) => {
-      const li = document.createElement("li");
-      li.textContent = q.title + (q.artist ? " · " + q.artist : "");
-      if (q.current) li.className = "now";
-      li.onclick = () => send("play", q.index);
-      return li;
-    }));
-  } catch (e) { $("err").textContent = "Can't reach CymtX."; }
-}
-$("toggle").onclick = () => {
-  // Resuming on the phone after iOS stopped the sound (a call, Siri): the
-  // stream has to start again from a tap.
-  if (onPhone && audio.paused && !status.playing) listen();
-  send("toggle");
-};
-$("here").onclick = () => { listen(); send("output", "phone"); };
-$("there").onclick = () => { silence(); send("output", "computer"); };
-// The stream dropped (Wi-Fi to cellular, the tailnet reconnecting): pick it up again.
-const again = () => {
-  if (!onPhone || userPaused || !audio.getAttribute("src")) return;
-  clearTimeout(retry);
-  retry = setTimeout(listen, 2000);
-};
-audio.onerror = again;
-audio.onended = again;
-if ("mediaSession" in navigator) {
-  const ms = navigator.mediaSession;
-  ms.setActionHandler("play", () => { listen(); send("resume"); });
-  ms.setActionHandler("pause", () => { userPaused = true; audio.pause(); send("pause"); });
-  ms.setActionHandler("nexttrack", () => send("next"));
-  ms.setActionHandler("previoustrack", () => send("previous"));
-}
-$("next").onclick = () => send("next");
-$("prev").onclick = () => send("previous");
-$("vol").onchange = e => send("volume", Number(e.target.value));
-$("bar").onclick = e => {
-  if (!status.duration || status.live) return;
-  const r = $("bar").getBoundingClientRect();
-  send("seek", status.duration * (e.clientX - r.left) / r.width);
-};
-$("cover").onerror = () => { $("cover").removeAttribute("src"); };
-refresh();
-setInterval(refresh, 1000);
-)JS";
 
 QString randomToken() {
     QByteArray b(24, Qt::Uninitialized);
@@ -254,7 +146,7 @@ void PhoneRemote::answer(QTcpSocket *socket, int status, const QByteArray &type,
                       "\r\nContent-Length: " + QByteArray::number(body.size()) +
                       "\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n"
                       "Content-Security-Policy: default-src 'self'; img-src 'self'; script-src 'self'; "
-                      "style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"
+                      "style-src 'self'; connect-src 'self'; media-src 'self'; manifest-src 'self'; frame-ancestors 'none'; base-uri 'none'\r\n"
                       "Connection: close\r\n\r\n";
     socket->write(head + body);
     socket->disconnectFromHost();
@@ -308,54 +200,250 @@ void PhoneRemote::serve(QTcpSocket *socket) {
             return answer(socket, 404, "text/plain", "not found\n");
         if (!login.isEmpty() && (m_owner.isEmpty() || login.compare(m_owner, Qt::CaseInsensitive) != 0))
             return answer(socket, 403, "text/plain", "not yours\n");
-        if (method == "GET" && (rest.isEmpty() || rest == "index.html"))
-            return answer(socket, 200, "text/html; charset=utf-8", Page);
-        if (method == "GET" && rest == "app.js")
-            return answer(socket, 200, "text/javascript; charset=utf-8", Script);
+        if (method == "GET")
+            for (const Asset &a : Assets)
+                if (rest == QLatin1String(a.name)) {
+                    QFile f(QString::fromLatin1(a.file));
+                    f.open(QIODevice::ReadOnly);
+                    return answer(socket, 200, a.type, f.readAll());
+                }
         if (method == "GET" && rest == "listen.mp3" && m_audio)
             return listen(socket);
+        const QUrlQuery query(QUrl(QString::fromLatin1(request.value(1))).query());
         if (method == "GET" && rest == "api/cover") {
-            const QString file = m_player ? Covers::ensure(m_player->shownAlbumId(), 512) : QString();
-            QFile f(file);
-            if (file.isEmpty() || !f.open(QIODevice::ReadOnly))
-                return answer(socket, 404, "text/plain", "no cover\n");
-            return answer(socket, 200, "image/jpeg", f.read(4 << 20));
+            const QString id = query.hasQueryItem("id") ? query.queryItemValue("id", QUrl::FullyDecoded)
+                                                        : (m_player ? m_player->shownAlbumId() : QString());
+            return cover(socket, id, query.queryItemValue("size") == "256" ? 256 : 512);
         }
         int status = 200;
-        const QJsonObject reply = handle(method, rest, body.left(length), status);
+        const QJsonObject reply = handle(method, rest, query, body.left(length), status);
         answer(socket, status, "application/json", QJsonDocument(reply).toJson(QJsonDocument::Compact));
     });
 }
 
-QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, const QByteArray &body, int &status) {
+QString PhoneRemote::trackId(const QString &path) {
+    return QString::fromLatin1(QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha1)
+                                   .toBase64(QByteArray::Base64UrlEncoding | QByteArray::OmitTrailingEquals)
+                                   .left(16));
+}
+
+QJsonObject PhoneRemote::trackJson(const QString &path) const {
+    const Track t = m_player->library()->describe(path);
+    return {{"id", trackId(path)}, {"title", t.title},     {"artist", t.artist},     {"album", t.album},
+            {"cover", t.albumId},  {"number", t.number},   {"disc", t.disc},         {"duration", t.duration}};
+}
+
+QStringList PhoneRemote::pathsFor(const QJsonValue &ids) {
+    const Library *library = m_player->library();
+    if (m_ids.size() != int(library->tracks().size())) {
+        m_ids.clear();
+        for (const Track &t : library->tracks())
+            m_ids.insert(trackId(t.path), t.path);
+    }
+    QStringList out;
+    for (const QJsonValue &v : ids.toArray()) {
+        const QString path = m_ids.value(v.toString());
+        if (!path.isEmpty())
+            out << path;
+        if (out.size() >= 5000)
+            break;
+    }
+    return out;
+}
+
+QVariantMap PhoneRemote::station(const QString &uuid) const {
+    if (!m_radio || uuid.isEmpty())
+        return {};
+    for (const QVariantList &list : {m_radio->favourites(), m_radio->recent(), m_radio->stations()})
+        for (const QVariant &v : list)
+            if (v.toMap().value("uuid").toString() == uuid)
+                return v.toMap();
+    return {};
+}
+
+void PhoneRemote::cover(QTcpSocket *socket, const QString &id, int size) {
+    if (id.isEmpty() || id.size() > 64)
+        return answer(socket, 404, "text/plain", "no cover\n");
+    // Making a cover can read a file or fetch one: off the GUI thread.
+    auto *watcher = new QFutureWatcher<QByteArray>(socket);
+    connect(watcher, &QFutureWatcherBase::finished, socket, [this, socket, watcher] {
+        const QByteArray jpeg = watcher->result();
+        watcher->deleteLater();
+        if (jpeg.isEmpty())
+            return answer(socket, 404, "text/plain", "no cover\n");
+        answer(socket, 200, "image/jpeg", jpeg);
+    });
+    watcher->setFuture(QtConcurrent::run([id, size] {
+        const QString file = Covers::ensure(id, size);
+        QFile f(file);
+        return !file.isEmpty() && f.open(QIODevice::ReadOnly) ? f.read(4 << 20) : QByteArray();
+    }));
+}
+
+QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, const QUrlQuery &query,
+                                const QByteArray &body, int &status) {
     if (!m_player) {
         status = 404;
         return {};
     }
-    if (method == "GET" && rest == "api/status") {
-        QJsonArray queue;
-        if (!m_player->following()) {
-            const QStringList &paths = m_player->queuePaths();
-            const int from = std::max(0, m_player->currentIndex() - 5);
-            for (int i = from; i < paths.size() && i < from + 40; ++i) {
-                const Track t = m_player->library()->describe(paths[i]);
-                queue.append(QJsonObject{{"index", i}, {"title", t.title}, {"artist", t.artist},
-                                         {"current", i == m_player->currentIndex()}});
+    Library *library = m_player->library();
+    const QString arg = query.queryItemValue("q", QUrl::FullyDecoded).left(200);
+    const QString id = query.queryItemValue("id", QUrl::FullyDecoded).left(200);
+
+    if (method == "GET") {
+        if (rest == "api/status") {
+            QJsonArray queue;
+            if (!m_player->following()) {
+                const QStringList &paths = m_player->queuePaths();
+                const int from = std::max(0, m_player->currentIndex() - 5);
+                for (int i = from; i < paths.size() && i < from + 40; ++i) {
+                    const Track t = library->describe(paths[i]);
+                    queue.append(QJsonObject{{"index", i}, {"title", t.title}, {"artist", t.artist},
+                                             {"current", i == m_player->currentIndex()}});
+                }
             }
+            const QJsonObject full = m_player->status();
+            QJsonObject s;
+            for (const char *key : StatusKeys)
+                if (full.contains(QLatin1String(key)))
+                    s.insert(QLatin1String(key), full.value(QLatin1String(key)));
+            s.insert("output", m_audio && m_audio->onPhone() ? "phone" : "computer");
+            s.insert("canPlayHere", m_audio != nullptr);
+            s.insert("cover", m_player->shownAlbumId());
+            s.insert("eqPreset", m_player->eqPreset());
+            s.insert("eqPresets", QJsonArray::fromStringList(m_player->eqPresets()));
+            s.insert("eq", m_player->eqEnabled());
+            if (m_theme)
+                s.insert("accent", m_theme->accent());
+            return {{"status", s}, {"queue", queue}};
         }
-        QJsonObject s = m_player->status();
-        s.remove("path");  // no file paths leave the computer
-        s.remove("cover");
-        s.remove("library");
-        s.insert("output", m_audio && m_audio->onPhone() ? "phone" : "computer");
-        return {{"status", s}, {"queue", queue}};
+        if (rest == "api/queue") {
+            QJsonArray out;
+            if (!m_player->following()) {
+                const QStringList &paths = m_player->queuePaths();
+                for (int i = 0; i < paths.size() && i < 3000; ++i) {
+                    QJsonObject t = trackJson(paths[i]);
+                    t.insert("index", i);
+                    t.insert("current", i == m_player->currentIndex());
+                    out.append(t);
+                }
+            }
+            return {{"queue", out}, {"index", m_player->currentIndex()}};
+        }
+        if (rest == "api/albums") {
+            QJsonArray out;
+            for (const Album &a : library->albums())
+                out.append(QJsonObject{{"id", a.id}, {"title", a.title}, {"artist", a.artist}, {"year", a.year},
+                                       {"count", int(a.tracks.size())}, {"added", a.added}});
+            return {{"albums", out}};
+        }
+        if (rest == "api/album") {
+            const Album *a = library->album(id);
+            if (!a) {
+                status = 404;
+                return {};
+            }
+            QJsonArray tracks;
+            for (const QString &path : library->albumPaths(a->id))
+                tracks.append(trackJson(path));
+            return {{"album", QJsonObject{{"id", a->id}, {"title", a->title}, {"artist", a->artist}, {"year", a->year},
+                                          {"duration", a->duration}}},
+                    {"tracks", tracks}};
+        }
+        if (rest == "api/search") {
+            QJsonArray out;
+            const QStringList words = arg.toLower().split(' ', Qt::SkipEmptyParts);
+            if (!words.isEmpty())
+                for (const Track &t : library->tracks()) {
+                    bool all = true;
+                    for (const QString &w : words)
+                        all = all && t.search.contains(w);
+                    if (all)
+                        out.append(trackJson(t.path));
+                    if (out.size() >= 200)
+                        break;
+                }
+            return {{"tracks", out}};
+        }
+        if (rest == "api/playlists") {
+            QJsonArray out;
+            if (m_playlists)
+                for (const QVariant &v : m_playlists->all()) {
+                    const QVariantMap p = v.toMap();
+                    out.append(QJsonObject{{"id", p.value("id").toString()}, {"name", p.value("name").toString()},
+                                           {"smart", p.value("smart").toBool()}, {"pinned", p.value("pinned").toBool()},
+                                           {"count", p.value("count").toInt()}});
+                }
+            return {{"playlists", out}};
+        }
+        if (rest == "api/playlist" && m_playlists) {
+            QJsonArray tracks;
+            const QStringList paths = m_playlists->paths(id);
+            for (int i = 0; i < paths.size() && i < 3000; ++i)
+                tracks.append(trackJson(paths[i]));
+            return {{"tracks", tracks}};
+        }
+        if (rest == "api/radio" && m_radio) {
+            QSet<QString> starred;
+            for (const QVariant &v : m_radio->favourites())
+                starred << v.toMap().value("uuid").toString();
+            auto stations = [&starred](const QVariantList &list) {
+                QJsonArray out;
+                for (int i = 0; i < list.size() && i < 300; ++i) {
+                    const QVariantMap m = list[i].toMap();
+                    const QString uuid = m.value("uuid").toString();
+                    out.append(QJsonObject{{"uuid", uuid}, {"name", m.value("name").toString()},
+                                           {"country", m.value("country").toString()},
+                                           {"tags", QJsonArray::fromStringList(m.value("tags").toStringList().mid(0, 4))},
+                                           {"codec", m.value("codec").toString()},
+                                           {"bitrate", m.value("bitrate").toInt()},
+                                           {"favourite", starred.contains(uuid)}});
+                }
+                return out;
+            };
+            return {{"favourites", stations(m_radio->favourites())}, {"recent", stations(m_radio->recent())},
+                    {"stations", stations(m_radio->stations())}, {"busy", m_radio->busy()},
+                    {"error", m_radio->error()}, {"query", m_radio->query()}};
+        }
+        if (rest == "api/podcasts" && m_podcasts) {
+            auto pick = [](const QVariantList &list, std::initializer_list<const char *> keys, int cap) {
+                QJsonArray out;
+                for (int i = 0; i < list.size() && i < cap; ++i) {
+                    const QVariantMap m = list[i].toMap();
+                    QJsonObject o;
+                    for (const char *k : keys)
+                        o.insert(QLatin1String(k), QJsonValue::fromVariant(m.value(QLatin1String(k))));
+                    out.append(o);
+                }
+                return out;
+            };
+            const auto episode = {"key", "title", "show", "showId", "published", "duration", "progress", "played", "cover"};
+            if (!id.isEmpty())
+                return {{"episodes", pick(m_podcasts->episodes(id), episode, 500)}};
+            return {{"shows", pick(m_podcasts->shows(), {"id", "title", "author", "count", "unplayed", "cover"}, 500)},
+                    {"latest", pick(m_podcasts->latest(), episode, 100)},
+                    {"results", pick(m_podcasts->results(), {"title", "author", "genre", "count", "feed", "cover"}, 50)},
+                    {"busy", m_podcasts->busy()}, {"error", m_podcasts->error()}};
+        }
+        status = 404;
+        return {};
     }
+
     if (method != "POST" || !rest.startsWith("api/")) {
-        status = method == "GET" ? 404 : 405;
+        status = 405;
         return {};
     }
     const QString cmd = rest.mid(4);
-    const QJsonValue value = QJsonDocument::fromJson(body).object().value("value");
+    const QJsonObject in = QJsonDocument::fromJson(body).object();
+    const QJsonValue value = in.value("value");
+    // Songs: by ids, or a whole album.
+    auto songs = [&] {
+        if (in.contains("album"))
+            return library->albumPaths(in.value("album").toString());
+        if (in.contains("playlist") && m_playlists)
+            return m_playlists->paths(in.value("playlist").toString());
+        return pathsFor(in.value("ids"));
+    };
     if (cmd == "toggle")
         m_player->togglePlay();
     else if (cmd == "next")
@@ -376,11 +464,111 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
         m_audio->choose(QString::fromLatin1(AudioOutput::Phone));
     else if (cmd == "output" && m_audio && value.toString() == "computer")
         m_audio->chooseComputer();
+    else if (cmd == "playSongs") {
+        const QStringList paths = songs();
+        if (paths.isEmpty()) {
+            status = 404;
+            return {{"error", "nothing to play"}};
+        }
+        m_player->playPaths(paths, std::clamp(in.value("start").toInt(), 0, int(paths.size()) - 1));
+        if (in.value("shuffle").toBool())
+            m_player->setShuffle(true);
+    } else if (cmd == "enqueue")
+        m_player->enqueue(songs());
+    else if (cmd == "playNext")
+        m_player->playNext(songs());
+    else if (cmd == "remove" && value.isDouble())
+        m_player->removeAt(value.toInt());
+    else if (cmd == "move" && in.value("from").isDouble() && in.value("to").isDouble())
+        m_player->move(in.value("from").toInt(), in.value("to").toInt());
+    else if (cmd == "clear")
+        m_player->clearQueue();
+    else if (cmd == "undo")
+        m_player->undo();
+    else if (cmd == "shuffle" && value.isBool())
+        m_player->setShuffle(value.toBool());
+    else if (cmd == "repeat" && value.isDouble())
+        m_player->setRepeat(std::clamp(value.toInt(), 0, 2));
+    else if (cmd == "blend" && value.isBool())
+        m_player->setBlend(value.toBool());
+    else if (cmd == "mono" && value.isBool())
+        m_player->setMono(value.toBool());
+    else if (cmd == "normalize" && value.isBool())
+        m_player->setNormalize(value.toBool());
+    else if (cmd == "speed" && value.isDouble())
+        m_player->setSpeed(std::clamp(value.toDouble(), 0.5, 2.0));
+    else if (cmd == "sleep" && value.isDouble()) {
+        if (value.toInt() > 0)
+            m_player->startSleep(std::min(value.toInt(), 600));
+        else
+            m_player->cancelSleep();
+    } else if (cmd == "eq" && value.isString()) {
+        if (value.toString().isEmpty())
+            m_player->setEqEnabled(false);
+        else if (m_player->eqPresets().contains(value.toString())) {
+            m_player->applyEqPreset(value.toString());
+            m_player->setEqEnabled(true);
+        }
+    } else if (cmd == "playlistAdd" && m_playlists) {
+        const QStringList paths = pathsFor(in.value("ids"));
+        if (in.value("id").toString().isEmpty())
+            m_playlists->create(in.value("name").toString().left(120).trimmed().isEmpty()
+                                    ? tr("From my phone")
+                                    : in.value("name").toString().left(120).trimmed(),
+                                paths);
+        else
+            m_playlists->add(in.value("id").toString(), paths);
+    } else if (cmd == "radioSearch" && m_radio) {
+        if (value.toString().trimmed().isEmpty())
+            m_radio->loadPopular();
+        else
+            m_radio->search(value.toString().left(200));
+    } else if ((cmd == "radioPlay" || cmd == "radioQueue" || cmd == "radioStar") && m_radio) {
+        const QVariantMap s = station(value.toString());
+        if (s.isEmpty()) {
+            status = 404;
+            return {{"error", "no such station"}};
+        }
+        if (cmd == "radioPlay")
+            m_radio->play(s);
+        else if (cmd == "radioQueue")
+            m_radio->enqueue(s);
+        else
+            m_radio->toggleFavourite(s);
+    } else if (cmd == "podcastSearch" && m_podcasts)
+        m_podcasts->search(value.toString().left(200));
+    else if (cmd == "podcastSubscribe" && m_podcasts) {
+        // Only a feed the directory just offered, not any address.
+        bool offered = false;
+        for (const QVariant &r : m_podcasts->results())
+            offered = offered || r.toMap().value("feed").toString() == value.toString();
+        if (!offered) {
+            status = 404;
+            return {{"error", "search for it first"}};
+        }
+        m_podcasts->subscribe(value.toString());
+    } else if (cmd == "podcastUnsubscribe" && m_podcasts)
+        m_podcasts->unsubscribe(value.toString());
+    else if (cmd == "podcastPlay" && m_podcasts)
+        m_podcasts->play(value.toString());
+    else if (cmd == "podcastQueue" && m_podcasts)
+        m_podcasts->enqueue(value.toString());
+    else if (cmd == "podcastPlayed" && m_podcasts)
+        m_podcasts->markPlayed(value.toString(), in.value("played").toBool(true));
+    else if (cmd == "podcastRefresh" && m_podcasts)
+        m_podcasts->refresh(true);
     else {
         status = 400;
         return {{"error", "unknown"}};
     }
     return {{"ok", true}};
+}
+
+void PhoneRemote::setSources(Playlists *playlists, Radio *radio, Podcasts *podcasts, Theme *theme) {
+    m_playlists = playlists;
+    m_radio = radio;
+    m_podcasts = podcasts;
+    m_theme = theme;
 }
 
 void PhoneRemote::setAudio(AudioOutput *audio) {

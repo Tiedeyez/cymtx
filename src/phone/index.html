@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0c10">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CymtX">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-180.png">
+<link rel="stylesheet" href="app.css">
+<title>CymtX</title>
+</head>
+<body>
+<header id="top">
+  <button id="back" class="icon" aria-label="Back" hidden></button>
+  <h1 id="heading">Library</h1>
+</header>
+<main id="view" tabindex="-1"></main>
+
+<button id="mini" hidden aria-label="Open now playing">
+  <span class="progress"><span id="miniFill"></span></span>
+  <img id="miniCover" alt="">
+  <span class="text"><span id="miniTitle"></span><span id="miniArtist"></span></span>
+  <span id="miniToggle" class="icon" role="button" aria-label="Play or pause"></span>
+</button>
+
+<nav id="tabs" aria-label="Sections"></nav>
+
+<section id="player" class="sheet" hidden aria-label="Now playing">
+  <div class="grab"><button id="closePlayer" class="icon" aria-label="Close"></button><span id="whereTag"></span></div>
+  <div class="scroll">
+    <img id="cover" class="cover" alt="">
+    <h2 id="title">Nothing playing</h2>
+    <p id="artist" class="muted"></p>
+    <input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Position">
+    <div class="times"><span id="pos">0:00</span><span id="len">0:00</span></div>
+    <div class="controls">
+      <button id="shuffle" class="icon toggle" aria-label="Shuffle"></button>
+      <button id="prev" class="icon" aria-label="Previous"></button>
+      <button id="toggle" class="icon big" aria-label="Play or pause"></button>
+      <button id="next" class="icon" aria-label="Next"></button>
+      <button id="repeat" class="icon toggle" aria-label="Repeat"><span id="repeatOne">1</span></button>
+    </div>
+    <label class="volume"><span class="muted small">Volume</span><input id="vol" type="range" min="0" max="100" aria-label="Volume"></label>
+    <div class="where" role="group" aria-label="Play on">
+      <button id="here">This phone</button><button id="there">Computer</button>
+    </div>
+    <p id="whereNote" class="muted small"></p>
+    <div class="queueHead"><h3>Queue</h3><button id="clearQueue" class="text">Clear</button></div>
+    <ol id="queue" class="list"></ol>
+  </div>
+</section>
+
+<div id="actions" class="actions" hidden>
+  <div class="panel" role="dialog" aria-modal="true" aria-labelledby="actionsTitle">
+    <p id="actionsTitle"></p>
+    <div id="actionsList"></div>
+    <button id="actionsCancel" class="cancel">Cancel</button>
+  </div>
+</div>
+<div id="toast" role="status" aria-live="polite"></div>
+<audio id="audio" preload="none"></audio>
+<script src="app.js"></script>
+</body>
+</html>

@@ -739,5 +739,6 @@
   "Phone (the phone remote)": "Telefon (telefonfjernbetjeningen)",
   "ffmpeg is missing, so CymtX can't play on the phone.": "ffmpeg mangler, så CymtX kan ikke spille på telefonen.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg startede ikke, så CymtX kan ikke spille på telefonen.",
-  "The phone stream's encoder stopped.": "Telefonstreamens koder stoppede."
+  "The phone stream's encoder stopped.": "Telefonstreamens koder stoppede.",
+  "From my phone": "Fra min telefon"
 }
