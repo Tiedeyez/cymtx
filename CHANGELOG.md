@@ -20,7 +20,9 @@ notes on its GitHub release page as well.
 - **Spotify** through Soloist, Spotify's own player for Linux (Premium):
   playlists, saved albums, liked songs and search. Spotify's rules forbid
   mixing or altering its music, so Blend, Drift, the equalizer and loudness
-  levelling leave it alone.
+  levelling leave it alone. Your Soloist key goes to Soloist once, privately
+  (never on a command line), and CymtX doesn't keep it; Soloist 1.4.0 or
+  later is required for that.
 - **Phone remote.** A small page for your phone, on your tailnet only when
   you share it, behind a secret link and your Tailscale login.
 - **Sound panel.** Choose the output, mono, and playback speed (0.5x to 2x,

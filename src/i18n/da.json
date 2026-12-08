@@ -625,7 +625,6 @@
   "Open the app dashboard": "Åbn app-dashboardet",
   "Client ID": "Client ID",
   "Soloist API key": "Soloist-API-nøgle",
-  "Kept only on this computer, readable only by you. Soloist only takes its key on its command line, so other programs running as you can see it while Soloist runs.": "Gemmes kun på denne computer og kan kun læses af dig. Soloist tager kun nøglen på sin kommandolinje, så andre programmer, der kører som dig, kan se den, mens Soloist kører.",
   "Download Soloist from Spotify": "Hent Soloist fra Spotify",
   "Pair with Spotify": "Par med Spotify",
   "Sign in to browse": "Log ind for at gennemse",
@@ -692,7 +691,6 @@
   "CymtX couldn't save the download.": "CymtX kunne ikke gemme overførslen.",
   "The Soloist download didn't unpack.": "Soloist-overførslen kunne ikke pakkes ud.",
   "Soloist is ready. Next: pair it with your Spotify account.": "Soloist er klar. Næste: par den med din Spotify-konto.",
-  "Enter your keys and download Soloist first.": "Skriv dine nøgler, og hent Soloist først.",
   "Paired. Next: sign in to browse your music.": "Parret. Næste: log ind for at gennemse din musik.",
   "This Soloist build has expired (Spotify's builds last 90 days). Download it again.": "Denne Soloist-version er udløbet (Spotifys versioner holder 90 dage). Hent den igen.",
   "Pairing didn't finish (Soloist exited with %1).": "Parringen blev ikke færdig (Soloist afsluttede med %1).",
@@ -716,5 +714,11 @@
   "Tailscale isn't installed, so the remote stays on this computer.": "Tailscale er ikke installeret, så fjernbetjeningen bliver på denne computer.",
   "tailscale serve said: %1": "tailscale serve sagde: %1",
   "Phone": "Telefon",
-  "Listen": "Lyt"
+  "Listen": "Lyt",
+  "Your keys stay on this computer and are only ever sent to Spotify. CymtX hands the Soloist key to Soloist once, privately, and doesn't keep it; it is never on a command line where other programs could see it.": "Dine nøgler bliver på denne computer og sendes kun til Spotify. CymtX giver Soloist-nøglen til Soloist én gang, privat, og beholder den ikke; den står aldrig på en kommandolinje, hvor andre programmer kan se den.",
+  "Saved.": "Gemt.",
+  "Saved. Next: download Soloist from Spotify; your key goes to it then.": "Gemt. Næste: hent Soloist fra Spotify; din nøgle gives til den derefter.",
+  "Soloist keeps your key now; CymtX doesn't. Next: pair it with your Spotify account.": "Nu gemmer Soloist din nøgle; det gør CymtX ikke. Næste: par den med din Spotify-konto.",
+  "This Soloist can't take your key privately. Download Soloist again for version 1.4.0 or later; CymtX won't put your key on a command line.": "Denne Soloist kan ikke tage din nøgle privat. Hent Soloist igen for version 1.4.0 eller nyere; CymtX sætter ikke din nøgle på en kommandolinje.",
+  "Save your client ID, download Soloist, and give it your key first.": "Gem dit client ID, hent Soloist, og giv den din nøgle først."
 }

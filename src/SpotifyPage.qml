@@ -7,7 +7,7 @@ import CymtX
 // Spotify through Soloist, Spotify's own player for Linux (Premium).
 FocusScope {
     id: root
-    property bool settingUp: !spotify.ready
+    property bool settingUp: !spotify.ready && !spotify.keyPending
 
     readonly property var rows: {
         const out = []
@@ -117,7 +117,7 @@ FocusScope {
             Text {
                 textFormat: Text.PlainText
                 Layout.fillWidth: true
-                text: qsTr("Kept only on this computer, readable only by you. Soloist only takes its key on its command line, so other programs running as you can see it while Soloist runs.")
+                text: qsTr("Your keys stay on this computer and are only ever sent to Spotify. CymtX hands the Soloist key to Soloist once, privately, and doesn't keep it; it is never on a command line where other programs could see it.")
                 color: Style.faint
                 font.pixelSize: Style.fontSmall
                 wrapMode: Text.Wrap

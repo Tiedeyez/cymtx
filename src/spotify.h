@@ -27,11 +27,17 @@ class WebSocket;
 //
 // What it needs from you (Spotify's terms make each person bring their
 // own): a Soloist API key and a Web API client ID from Spotify for
-// Developers, kept in ~/.config/cymtx/spotify.json (only you can read it).
+// Developers. The client ID (not a secret) and the sign-in's refresh token
+// are kept in ~/.config/cymtx/spotify.json, only you can read it. The
+// Soloist key is never kept by CymtX and never put on a command line, where
+// other programs could read it: CymtX gives it to Soloist once, on Soloist's
+// standard input (`soloist setup-api-key`, Soloist 1.4.0 and later), and
+// Soloist keeps it. A Soloist that can't take it that way isn't used.
 // Soloist itself is downloaded from Spotify when you ask, never shipped.
 class Spotify : public QObject, public ExternalPlayback {
     Q_OBJECT
-    Q_PROPERTY(bool ready READ ready NOTIFY stateChanged)          // keys entered
+    Q_PROPERTY(bool ready READ ready NOTIFY stateChanged)          // client ID saved, key with Soloist
+    Q_PROPERTY(bool keyPending READ keyPending NOTIFY stateChanged)
     Q_PROPERTY(bool installed READ installed NOTIFY stateChanged)  // Soloist is here
     Q_PROPERTY(bool signedIn READ signedIn NOTIFY stateChanged)    // Web API token
     Q_PROPERTY(bool connected READ connected NOTIFY stateChanged)  // Soloist running and logged in
@@ -49,7 +55,10 @@ public:
                      QObject *parent = nullptr);
     ~Spotify() override;
 
-    bool ready() const { return !m_clientId.isEmpty() && !m_soloistKey.isEmpty(); }
+    // Client ID saved and Soloist holds the key (CymtX doesn't).
+    bool ready() const { return !m_clientId.isEmpty() && m_keyStored; }
+    // A key typed in, waiting in memory for Soloist to take it.
+    bool keyPending() const { return !m_pendingKey.isEmpty(); }
     bool installed() const;
     bool signedIn() const { return !m_refresh.isEmpty(); }
     bool connected() const { return m_loggedIn; }
@@ -89,6 +98,8 @@ public:
 
 public slots:
     void setup(const QString &clientId, const QString &soloistKey);
+    // Hands the pending key to Soloist on its standard input.
+    void storeKey();
     void forget();
     void install();
     void pair();
@@ -132,7 +143,11 @@ private:
 
     Player *m_player;
     QString m_file, m_dir;
-    QString m_clientId, m_soloistKey, m_refresh, m_access;
+    // The Soloist key is never written by CymtX and never put on a command
+    // line: it waits here, in memory, until `soloist setup-api-key` reads
+    // it from standard input and keeps it itself.
+    QString m_clientId, m_pendingKey, m_refresh, m_access;
+    bool m_keyStored = false;
     qint64 m_expires = 0;
     QString m_verifier, m_state;
     QTcpServer m_callback;

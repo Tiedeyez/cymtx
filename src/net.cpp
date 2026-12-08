@@ -6,6 +6,7 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
+#include <QRegularExpression>
 #include <QTimer>
 
 namespace Net {
@@ -82,7 +83,7 @@ Reply finish(QNetworkReply *reply, qint64 cap) {
     if (reply->property("cymtxOversize").toBool())
         out.error = QCoreApplication::translate("Net", "The answer was too large.");
     else if (reply->error() != QNetworkReply::NoError && out.status == 0)
-        out.error = reply->errorString();
+        out.error = scrub(reply->errorString());
     else
         out.body = reply->read(cap + 1);
     if (out.body.size() > cap) {
@@ -93,6 +94,29 @@ Reply finish(QNetworkReply *reply, qint64 cap) {
         out.error = QCoreApplication::translate("Net", "The server answered %1.").arg(out.status);
     return out;
 }
+
+} // namespace
+
+QString scrub(const QString &message) {
+    // Qt names the whole address in its errors, query and all, and a
+    // Subsonic query carries the signed token. Only scheme and host remain.
+    static const QRegularExpression address(QStringLiteral("(?:https?|wss?)://[^\\s'\"<>]+"),
+                                            QRegularExpression::CaseInsensitiveOption);
+    QString out = message;
+    out.replace(address, QStringLiteral("(address)"));
+    auto it = address.globalMatch(message);
+    QStringList hosts;
+    while (it.hasNext()) {
+        const QUrl url(it.next().captured(0));
+        if (url.isValid() && !url.host().isEmpty())
+            hosts << url.host();
+    }
+    if (!hosts.isEmpty())
+        out.replace(QStringLiteral("(address)"), hosts.first());
+    return out.left(300);
+}
+
+namespace {
 
 Reply refused() {
     Reply out;

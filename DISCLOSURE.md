@@ -63,9 +63,9 @@ program. It talks to PipeWire through Qt to play sound.
 | `~/.local/state/cymtx/podcasts.json` | Your podcasts, their episodes (newest 300 per show), where you stopped in each, and which you heard | When they change |
 | `~/.local/state/cymtx/output.json` | The output you chose in the sound panel, if any | When you choose one |
 | `~/.config/cymtx/servers.json` (mode 0600) | Your media servers: address, user, and the Subsonic password or API key (Subsonic signs every request with it) or the Jellyfin or Plex token (the Jellyfin password is sent once for the token and not kept; Plex's sign-in happens on plex.tv). Also Plex songs' file paths on the server | When you add or remove a server, and when Plex songs are queued |
-| `~/.config/cymtx/spotify.json` (mode 0600) | Your Spotify Web API client ID, your Soloist API key, and the sign-in's refresh token | When you save keys, sign in, or forget them |
+| `~/.config/cymtx/spotify.json` (mode 0600) | Your Spotify Web API client ID (not a secret) and the sign-in's refresh token. Never the Soloist key | When you save the client ID, sign in, or forget them |
 | `~/.config/cymtx/phone.json` (mode 0600) | Whether the phone remote is on and shared, its port, and its secret token | When you change it |
-| `~/.local/share/cymtx/soloist/` | Spotify's Soloist player (downloaded from Spotify when you ask) and the data and cache folders Soloist keeps (its cache is at most 512 MiB) | When you download Soloist, and while it runs |
+| `~/.local/share/cymtx/soloist/` | Spotify's Soloist player (downloaded from Spotify when you ask) and the data and cache folders Soloist keeps: its copy of your key, its session, and a cache of at most 512 MiB. Forget my Spotify keys deletes the data folder | When you download Soloist, give it your key, and while it runs |
 | `~/.cache/cymtx/lyrics/*.json` | Lyrics found on lrclib.net, or a note that none were, one file per song | Only with online lyrics on, after a lookup |
 | `~/.local/state/cymtx/lyrics.json` | Whether online lyrics is on, whether lyrics are shown, and per-song timing nudges | When you change them |
 | `$XDG_RUNTIME_DIR/cymtx.sock` | The local socket the `cymtx` command talks to | While CymtX runs |
@@ -157,10 +157,14 @@ server songs and episodes ffmpeg reads only from CymtX's own relay on
 127.0.0.1 (`-protocol_whitelist http,tcp,crypto` and an audio-only
 `-format_whitelist`); it never reaches the internet itself.
 
-The uncomfortable part about Spotify: Soloist takes your API key only as a
-command-line argument, so other programs running as you can read it from the
-process list while Soloist runs. CymtX never logs it and masks it if Soloist
-repeats it.
+API keys never leave your computer except to the service they belong to,
+and never sit where other programs can read them. The Soloist key is never
+put on a command line (where any program running as you could read it from
+the process list): CymtX hands it to Soloist once on Soloist's standard
+input (`soloist setup-api-key`, Soloist 1.4.0 and later), Soloist keeps it in
+its data folder, and CymtX forgets it. A Soloist too old to take it that way
+is refused, with no fallback. Error messages are cut to the server's name,
+so an address carrying a token is never shown.
 
 The uncomfortable part: the first time CymtX sees a large library, it decodes
 every song once to analyse it. On a big library that is hours of background

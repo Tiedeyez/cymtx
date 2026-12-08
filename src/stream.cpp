@@ -1,5 +1,6 @@
 #include "stream.h"
 #include "safety.h"
+#include "net.h"
 
 #include <QCoreApplication>
 #include <QFile>
@@ -201,7 +202,9 @@ void Stream::run() {
     m_pid = 0;
 
     if (!m_stop && frames == 0 && !(WIFEXITED(status) && WEXITSTATUS(status) == 0 && m_start > 0)) {
-        const QString detail = QString::fromUtf8(errors).trimmed().section('\n', -1);
+        // ffmpeg names its input; for network audio that is the relay's
+        // private address, which stays out of messages.
+        const QString detail = Net::scrub(QString::fromUtf8(errors).trimmed().section('\n', -1));
         fail(detail.isEmpty() ? QCoreApplication::translate("Stream", "ffmpeg couldn't read this file.") : detail);
         return;
     }

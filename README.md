@@ -243,7 +243,9 @@ and the visuals included) unless it says otherwise. See
   and search, and draws it. Spotify's rules forbid mixing or altering its
   music, so Blend, Drift, the equalizer and loudness levelling don't touch
   it. Spotify asks each person for their own keys; the page walks through
-  it once.
+  it once. Your keys stay on this computer and go only to Spotify: the
+  Soloist key is handed to Soloist privately and never appears on a
+  command line.
 - **Phone remote**. A small page for your phone with what is playing,
   play/pause, skip, seek, volume and the queue. It stays on this computer
   until you share it to your tailnet, and needs its own secret link even

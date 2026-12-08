@@ -59,6 +59,10 @@ void fetch(const Request &request, QObject *context, std::function<void(const Re
 // For worker threads (covers): its own manager and event loop.
 Reply fetchBlocking(const Request &request);
 
+// An error message with every web address cut to its host: no path, no
+// query (where a token may be), no user name.
+QString scrub(const QString &message);
+
 // Percent-encodes a query value.
 QString encode(const QString &value);
 

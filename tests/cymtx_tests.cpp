@@ -4413,21 +4413,36 @@ private slots:
         QVERIFY(Spotify::readEndpoint(data.path(), host, port));
         QCOMPARE(host, QString("127.0.0.1"));
         QCOMPARE(port, quint16(41234));
-        // Keys: checked, kept 0600, and gone on forget.
+        // Keys: checked; the Soloist key waits in memory only, never on disk.
         QTemporaryDir config, dir;
         Spotify spotify(nullptr, config.path(), dir.path());
         spotify.setup("not a client id", "x");
         QVERIFY(!spotify.ready());
         spotify.setup("0123456789abcdef0123456789abcdef", "a-soloist-key-0123");
-        QVERIFY(spotify.ready());
         QVERIFY(!spotify.installed());
+        QVERIFY(spotify.keyPending());
+        QVERIFY(!spotify.ready());  // not until Soloist holds the key
         const QFileInfo keys(config.filePath("spotify.json"));
         QCOMPARE(keys.permissions() & (QFile::ReadGroup | QFile::ReadOther), QFileDevice::Permissions());
-        spotify.forget();
-        QVERIFY(!spotify.ready());
         QFile k(keys.filePath());
         QVERIFY(k.open(QIODevice::ReadOnly));
         QVERIFY(!k.readAll().contains("a-soloist-key"));
+        k.close();
+        // A settings file from before this rule loses its key at once.
+        QTemporaryDir oldConfig;
+        {
+            QFile old(oldConfig.filePath("spotify.json"));
+            QVERIFY(old.open(QIODevice::WriteOnly));
+            old.write("{\"clientId\":\"0123456789abcdef0123456789abcdef\",\"soloistKey\":\"leftover-key-999\"}");
+        }
+        Spotify migrated(nullptr, oldConfig.path(), dir.path());
+        QFile again(oldConfig.filePath("spotify.json"));
+        QVERIFY(again.open(QIODevice::ReadOnly));
+        QVERIFY(!again.readAll().contains("leftover-key"));
+        // Error messages never carry an address's path or query.
+        QCOMPARE(Net::scrub("Error transferring http://music.lan:4533/rest/ping.view?u=a&t=abc123&s=x - server replied: Not Found"),
+                 QString("Error transferring music.lan - server replied: Not Found"));
+        QVERIFY(!Net::scrub("ffmpeg: http://127.0.0.1:4410/secretpath/7.mp3: I/O error").contains("secretpath"));
     }
 
     void spotifyDrivesAFakeSoloist() {
@@ -4441,9 +4456,17 @@ private slots:
         {
             QFile f(bin);
             QVERIFY(f.open(QIODevice::WriteOnly));
-            f.write(QString("#!/bin/sh\nfor a in \"$@\"; do last=\"$p\"; p=\"$a\"; [ \"$last\" = --data-dir ] && d=\"$a\"; done\n"
-                            "mkdir -p \"$d\"; printf 127.0.0.1 > \"$d/ws.addr\"; printf %1 > \"$d/ws.port\"; exec sleep 30\n")
-                        .arg(fake.serverPort()).toUtf8());
+            // Logs every command line it gets; setup-api-key reads the key
+            // from standard input and keeps it in the data folder.
+            f.write(QString("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"%2\"\n"
+                            "for a in \"$@\"; do last=\"$p\"; p=\"$a\"; [ \"$last\" = --data-dir ] && d=\"$a\"; done\n"
+                            "mkdir -p \"$d\"\n"
+                            "if [ \"$1\" = setup-api-key ]; then read key; printf %s \"$key\" > \"$d/stored-key\"; exit 0; fi\n"
+                            "[ -s \"$d/stored-key\" ] || exit 3\n"
+                            "printf 127.0.0.1 > \"$d/ws.addr\"; printf %1 > \"$d/ws.port\"; exec sleep 30\n")
+                        .arg(fake.serverPort())
+                        .arg(dir.filePath("argv.log"))
+                        .toUtf8());
         }
         QFile::setPermissions(bin, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
         QList<QByteArray> commands;
@@ -4492,6 +4515,8 @@ private slots:
         Spotify spotify(&player, config.path(), dir.path());
         spotify.setup("0123456789abcdef0123456789abcdef", "a-soloist-key-0123");
         QVERIFY(spotify.installed());
+        QTRY_VERIFY_WITH_TIMEOUT(spotify.ready(), 10000);  // Soloist took the key on stdin
+        QVERIFY(!spotify.keyPending());
         spotify.connectPlayer();
         QTRY_VERIFY_WITH_TIMEOUT(spotify.connected(), 10000);
         const QVariantList tracks{
@@ -4520,6 +4545,20 @@ private slots:
         player.playPaths({song});
         QVERIFY(!player.following());
         QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"pause\",\"type\":\"command\"}"), 5000);
+        // The key went to Soloist once, on stdin: never on any command line,
+        // never in CymtX's settings; forgetting removes Soloist's copy too.
+        QFile argv(dir.filePath("argv.log"));
+        QVERIFY(argv.open(QIODevice::ReadOnly));
+        const QByteArray lines = argv.readAll();
+        QVERIFY(lines.contains("setup-api-key"));
+        QVERIFY(!lines.contains("a-soloist-key"));
+        QVERIFY(!lines.contains("--api-key"));
+        QFile settings(config.filePath("spotify.json"));
+        QVERIFY(settings.open(QIODevice::ReadOnly));
+        QVERIFY(!settings.readAll().contains("a-soloist-key"));
+        QVERIFY(QFile::exists(dir.filePath("data/stored-key")));
+        spotify.forget();
+        QVERIFY(!QFile::exists(dir.filePath("data/stored-key")));
     }
 
     void phoneRemoteNeedsTheTokenAndTheOwner() {
@@ -4607,6 +4646,36 @@ private slots:
         const QString other = music.filePath("Lo-fi/my-song.mp3");
         QFile::copy(tune, other);
         QVERIFY(Library::readTrack(other).artist.isEmpty());
+    }
+
+    void anOldSoloistNeverGetsTheKeyOnItsCommandLine() {
+        // A Soloist without setup-api-key (before 1.4.0): CymtX stops there.
+        QTemporaryDir config, dir;
+        const QString bin = dir.filePath("bin/soloist");
+        QDir().mkpath(dir.filePath("bin"));
+        {
+            QFile f(bin);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(QString("#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"%1\"\n"
+                            "[ \"$1\" = setup-api-key ] && { echo 'unknown command' >&2; exit 2; }\nexec sleep 30\n")
+                        .arg(dir.filePath("argv.log"))
+                        .toUtf8());
+        }
+        QFile::setPermissions(bin, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        Spotify spotify(nullptr, config.path(), dir.path());
+        spotify.setup("0123456789abcdef0123456789abcdef", "a-soloist-key-0123");
+        QTRY_VERIFY_WITH_TIMEOUT(!spotify.error().isEmpty(), 10000);
+        QVERIFY(!spotify.ready());
+        QVERIFY(spotify.error().contains("1.4.0"));
+        spotify.connectPlayer();  // refused: no key with Soloist
+        spotify.pair();
+        QTest::qWait(300);
+        QFile argv(dir.filePath("argv.log"));
+        QVERIFY(argv.open(QIODevice::ReadOnly));
+        const QByteArray lines = argv.readAll();
+        QVERIFY(!lines.contains("a-soloist-key"));
+        QVERIFY(!lines.contains("--api-key"));
+        QCOMPARE(lines.count('\n'), 1);  // only the failed setup-api-key ran
     }
 
 };

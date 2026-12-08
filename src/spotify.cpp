@@ -223,7 +223,7 @@ void Spotify::setup(const QString &clientId, const QString &soloistKey) {
         fail(tr("That doesn't look like a Spotify client ID."));
         return;
     }
-    if (!keyShape.match(key).hasMatch()) {
+    if (!key.isEmpty() && !keyShape.match(key).hasMatch()) {
         fail(tr("That doesn't look like a Soloist API key."));
         return;
     }
@@ -232,9 +232,47 @@ void Spotify::setup(const QString &clientId, const QString &soloistKey) {
         m_access.clear();
     }
     m_clientId = id;
-    m_soloistKey = key;
     save();
-    say(tr("Saved. Next: download Soloist from Spotify."));
+    if (key.isEmpty()) {
+        say(tr("Saved."));
+        return;
+    }
+    m_pendingKey = key;  // memory only, until Soloist has it
+    if (installed())
+        storeKey();
+    else
+        say(tr("Saved. Next: download Soloist from Spotify; your key goes to it then."));
+}
+
+void Spotify::storeKey() {
+    if (m_pendingKey.isEmpty() || !installed())
+        return;
+    auto *setup = new QProcess(this);
+    setup->setProcessChannelMode(QProcess::SeparateChannels);
+    setup->setStandardOutputFile(QProcess::nullDevice());
+    connect(setup, &QProcess::started, setup, [this, setup] {
+        // On its standard input, never its command line.
+        setup->write(m_pendingKey.toUtf8() + "\n");
+        setup->closeWriteChannel();
+    });
+    connect(setup, &QProcess::finished, this, [this, setup](int code, QProcess::ExitStatus status) {
+        setup->deleteLater();
+        setBusy(-1);
+        if (status == QProcess::NormalExit && code == 0) {
+            m_keyStored = true;
+            m_pendingKey.clear();
+            save();
+            say(tr("Soloist keeps your key now; CymtX doesn't. Next: pair it with your Spotify account."));
+        } else if (code == ExitExpired) {
+            fail(tr("This Soloist build has expired (Spotify's builds last 90 days). Download it again."));
+        } else {
+            // Older Soloist only takes the key on its command line, where
+            // other programs can read it. CymtX won't do that.
+            fail(tr("This Soloist can't take your key privately. Download Soloist again for version 1.4.0 or later; CymtX won't put your key on a command line."));
+        }
+    });
+    setBusy(1);
+    setup->start(binary(), {"setup-api-key", "--data-dir", m_dir + "/data"});
 }
 
 void Spotify::forget() {
@@ -242,7 +280,8 @@ void Spotify::forget() {
     if (m_daemon)
         m_daemon->terminate();
     m_clientId.clear();
-    m_soloistKey.clear();
+    m_pendingKey.clear();
+    m_keyStored = false;
     m_refresh.clear();
     m_access.clear();
     m_playlists.clear();
@@ -251,6 +290,11 @@ void Spotify::forget() {
     save();
     emit listsChanged();
     emit tracksChanged();
+    // Soloist's own copy of the key, and its session, live in the data
+    // folder CymtX gives it: they go too.
+    if (m_daemon)
+        m_daemon->waitForFinished(2000);
+    QDir(m_dir + "/data").removeRecursively();
     say(tr("Your Spotify keys are gone from this computer."));
 }
 
@@ -293,6 +337,7 @@ void Spotify::install() {
             }
             QFile::setPermissions(bin, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
             say(tr("Soloist is ready. Next: pair it with your Spotify account."));
+            storeKey();  // a key typed before the download goes to it now
         });
         // GNU tar refuses names with ".." and strips a leading "/".
         tar->start(Safety::systemTool("tar"), {"-xzf", archive, "-C", m_dir + "/bin", "--no-same-owner"});
@@ -301,7 +346,7 @@ void Spotify::install() {
 
 void Spotify::pair() {
     if (!ready() || !installed()) {
-        fail(tr("Enter your keys and download Soloist first."));
+        fail(tr("Save your client ID, download Soloist, and give it your key first."));
         return;
     }
     QDir().mkpath(m_dir + "/data");
@@ -312,7 +357,8 @@ void Spotify::pair() {
         // Soloist tells you what to do on its error stream; the key is never
         // printed, but is masked here in case.
         QString text = clean(QString::fromUtf8(pairing->readAllStandardError()), 400);
-        text.replace(m_soloistKey, "********");
+        if (!m_pendingKey.isEmpty())
+            text.replace(m_pendingKey, "********");
         if (!text.isEmpty())
             say(text);
     });
@@ -328,8 +374,8 @@ void Spotify::pair() {
     });
     setBusy(1);
     say(tr("Pairing: open Spotify on your phone or computer and follow what it asks."));
-    // The key has to be an argument; Soloist takes it no other way.
-    pairing->start(binary(), {"--device-name", "CymtX", "--api-key", m_soloistKey, "--data-dir", m_dir + "/data",
+    // No --api-key: Soloist uses the key it stored from setup-api-key.
+    pairing->start(binary(), {"--device-name", "CymtX", "--data-dir", m_dir + "/data",
                               "--cache-dir", m_dir + "/cache", "--pair"});
 }
 
@@ -579,7 +625,7 @@ void Spotify::closeList() {
 
 void Spotify::connectPlayer() {
     if (!ready() || !installed()) {
-        fail(tr("Enter your keys and download Soloist first."));
+        fail(tr("Save your client ID, download Soloist, and give it your key first."));
         return;
     }
     if (m_daemon && m_daemon->state() != QProcess::NotRunning)
@@ -597,7 +643,8 @@ void Spotify::startDaemon() {
     m_daemon->setStandardOutputFile(QProcess::nullDevice());
     connect(m_daemon.get(), &QProcess::readyReadStandardError, this, [this] {
         QString text = clean(QString::fromUtf8(m_daemon->readAllStandardError()), 400);
-        text.replace(m_soloistKey, "********");
+        if (!m_pendingKey.isEmpty())
+            text.replace(m_pendingKey, "********");
         if (!text.isEmpty())
             m_note = text, emit stateChanged();
     });
@@ -610,9 +657,7 @@ void Spotify::startDaemon() {
             say(tr("Soloist stopped."));
     });
     m_endpointTries = 0;
-    // The key has to be an argument; Soloist takes it no other way. CymtX
-    // never logs the command line.
-    m_daemon->start(binary(), {"--device-name", "CymtX", "--api-key", m_soloistKey, "--data-dir", m_dir + "/data",
+    m_daemon->start(binary(), {"--device-name", "CymtX", "--data-dir", m_dir + "/data",
                                "--cache-dir", m_dir + "/cache", "--cache-size", "512", "--ws", "127.0.0.1:0"});
     m_endpointPoll.start();
     say(tr("Starting Soloist…"));
@@ -796,7 +841,9 @@ QJsonObject Spotify::command(const QStringList &args) {
     const QString what = args.value(0);
     auto lines = [](const QStringList &l) { return QJsonObject{{"ok", true}, {"lines", QJsonArray::fromStringList(l)}}; };
     if (what.isEmpty() || what == "status")
-        return lines({QString("Keys: %1").arg(ready() ? "entered" : "not yet (cymtx spotify setup <client id> --key-stdin)"),
+        return lines({QString("Keys: %1").arg(ready() ? "client ID saved; Soloist holds your key"
+                                                : keyPending() ? "key waiting in memory for Soloist (cymtx spotify install)"
+                                                               : "not yet (cymtx spotify setup <client id> --key-stdin)"),
                       QString("Soloist: %1").arg(installed() ? "downloaded" : "not yet (cymtx spotify install)"),
                       QString("Web API: %1").arg(signedIn() ? "signed in" : "not yet (cymtx spotify signin)"),
                       QString("Player: %1").arg(connected() ? "connected" : "not running (cymtx spotify connect)"),
@@ -864,11 +911,12 @@ void Spotify::save() {
     QSaveFile out(m_file);
     if (!out.open(QIODevice::WriteOnly))
         return;
-    // Only you can read it: it holds your Soloist key and Spotify sign-in.
+    // Only you can read it: it holds your Spotify sign-in. Never the
+    // Soloist key, which only Soloist keeps.
     out.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
-    out.write(QJsonDocument(QJsonObject{{"version", 1},
+    out.write(QJsonDocument(QJsonObject{{"version", 2},
                                         {"clientId", m_clientId},
-                                        {"soloistKey", m_soloistKey},
+                                        {"keyStored", m_keyStored},
                                         {"refresh", m_refresh}})
                   .toJson(QJsonDocument::Compact));
     out.commit();
@@ -880,6 +928,10 @@ void Spotify::load() {
         return;
     const QJsonObject o = QJsonDocument::fromJson(in.readAll()).object();
     m_clientId = o.value("clientId").toString().left(64);
-    m_soloistKey = o.value("soloistKey").toString().left(512);
+    m_keyStored = o.value("keyStored").toBool();
     m_refresh = o.value("refresh").toString().left(2048);
+    // A file from before this rule may hold a Soloist key: rewrite it
+    // without one right away.
+    if (o.contains("soloistKey"))
+        save();
 }

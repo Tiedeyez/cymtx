@@ -625,7 +625,6 @@
   "Open the app dashboard": "Abrir el panel de apps",
   "Client ID": "Client ID",
   "Soloist API key": "Clave API de Soloist",
-  "Kept only on this computer, readable only by you. Soloist only takes its key on its command line, so other programs running as you can see it while Soloist runs.": "Se guarda solo en este ordenador y solo tú puedes leerla. Soloist solo acepta la clave en su línea de órdenes, así que otros programas que se ejecuten con tu usuario pueden verla mientras Soloist funciona.",
   "Download Soloist from Spotify": "Descargar Soloist de Spotify",
   "Pair with Spotify": "Emparejar con Spotify",
   "Sign in to browse": "Iniciar sesión para explorar",
@@ -692,7 +691,6 @@
   "CymtX couldn't save the download.": "CymtX no pudo guardar la descarga.",
   "The Soloist download didn't unpack.": "La descarga de Soloist no se pudo descomprimir.",
   "Soloist is ready. Next: pair it with your Spotify account.": "Soloist está listo. Ahora: emparéjalo con tu cuenta de Spotify.",
-  "Enter your keys and download Soloist first.": "Escribe tus claves y descarga Soloist primero.",
   "Paired. Next: sign in to browse your music.": "Emparejado. Ahora: inicia sesión para explorar tu música.",
   "This Soloist build has expired (Spotify's builds last 90 days). Download it again.": "Esta versión de Soloist caducó (las de Spotify duran 90 días). Descárgala de nuevo.",
   "Pairing didn't finish (Soloist exited with %1).": "El emparejamiento no terminó (Soloist salió con %1).",
@@ -716,5 +714,11 @@
   "Tailscale isn't installed, so the remote stays on this computer.": "Tailscale no está instalado, así que el control se queda en este ordenador.",
   "tailscale serve said: %1": "tailscale serve dijo: %1",
   "Phone": "Móvil",
-  "Listen": "Escuchar"
+  "Listen": "Escuchar",
+  "Your keys stay on this computer and are only ever sent to Spotify. CymtX hands the Soloist key to Soloist once, privately, and doesn't keep it; it is never on a command line where other programs could see it.": "Tus claves se quedan en este ordenador y solo se envían a Spotify. CymtX entrega la clave a Soloist una vez, en privado, y no la guarda; nunca va en una línea de órdenes donde otros programas puedan verla.",
+  "Saved.": "Guardado.",
+  "Saved. Next: download Soloist from Spotify; your key goes to it then.": "Guardado. Ahora: descarga Soloist de Spotify; tu clave se le entrega entonces.",
+  "Soloist keeps your key now; CymtX doesn't. Next: pair it with your Spotify account.": "Ahora Soloist guarda tu clave; CymtX no. Ahora: emparéjalo con tu cuenta de Spotify.",
+  "This Soloist can't take your key privately. Download Soloist again for version 1.4.0 or later; CymtX won't put your key on a command line.": "Este Soloist no puede recibir tu clave en privado. Vuelve a descargar Soloist para tener la versión 1.4.0 o posterior; CymtX no pondrá tu clave en una línea de órdenes.",
+  "Save your client ID, download Soloist, and give it your key first.": "Guarda tu client ID, descarga Soloist y dale tu clave primero."
 }
