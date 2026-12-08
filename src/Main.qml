@@ -693,6 +693,7 @@ ApplicationWindow {
                     }
                     SpotifyPage { focus: win.view === 13 }
                     PhonePage { focus: win.view === 14 }
+                    RecapPage { focus: win.view === 15 }
                 }
             }
 

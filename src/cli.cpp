@@ -97,6 +97,10 @@ Internet radio (radio-browser.info):
   radio tune <words>           Play the best match
   radio play|queue|fav <uuid>  A station from a search, favourites or recent
   radio favourites | recent    Your stations
+  recap [month|quarter|year|all] [2026-11|2026-Q4|2026]
+                               Your listening, worked out on this computer
+  recap pause | resume         Stop or restart writing your listening history
+  recap forget <period|all>    Delete the history for a period, or all of it
   radio travel [on|off|N]      Around the world: a new country every N min (0 = on skip)
 
 Podcasts:
@@ -166,7 +170,8 @@ description: |
   tags: artist, title, album, track numbers), internet radio, podcasts,
   Navidrome/Jellyfin/Plex servers, following another app (Spotify, a
   browser) to show and steer what it plays, Spotify through Soloist, the
-  output device, mono and playback speed. Use when asked to play, queue,
+  output device, mono and playback speed, and Recap (listening stats for a
+  month, quarter, year or all time). Use when asked to play, queue,
   pause or skip music, put on a radio station or a podcast, play from a
   music server, what song is on, what the words are, or to clean up, tag,
   organise or fix a music library.
@@ -918,7 +923,7 @@ bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "spotify", "phone", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "spotify", "phone", "recap", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 

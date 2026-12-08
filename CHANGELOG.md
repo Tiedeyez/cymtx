@@ -21,6 +21,15 @@ notes on its GitHub release page as well.
   searchable by name, genre and country, with favourites. A station's song
   shows as the title when it sends one; a station that drops is dialled
   again. HLS stations and .pls/.m3u links play too.
+- **Recap.** Your listening for a month, a quarter, a year or all time:
+  minutes, plays, days and your longest streak, the change from last time,
+  top songs, artists, albums and genres, the first song, your biggest day,
+  the song on repeat, the hours you listen, artists new to you, radio
+  countries, podcasts, tempo, and a listening persona with its reason. Make
+  a playlist of the top songs or save it as an image. On the phone app too,
+  and `cymtx recap`. Worked out on this computer from a listening history
+  that never leaves it; pause it or forget any period. A note in CymtX when
+  a month, quarter or year is ready.
 - **Around the world.** Travel on the Radio page (and the phone, and
   `cymtx radio travel`) plays a well-loved station from a different country
   at every stop: 5, 10, 20 or 30 minutes a stop, or until you skip. Next

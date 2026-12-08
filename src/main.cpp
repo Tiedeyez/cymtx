@@ -34,6 +34,8 @@
 #include "follow.h"
 #include "spotify.h"
 #include "phoneremote.h"
+#include "listens.h"
+#include "recap.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -129,8 +131,17 @@ int main(int argc, char *argv[]) {
     Servers servers(&sources, &player);
     Follow follow(&player);
     Spotify spotify(&player);
+    // The listening history (on this computer only) and the recaps made from it.
+    ListenLog listens;
+    listens.follow(&player, [&radio](Listen &l) {
+        if (l.kind == "radio")
+            l.country = radio.known(l.path.mid(6)).value("country").toString();
+    });
+    Recap recap(&listens);
+    QObject::connect(&recap, &Recap::ready, &player, &Player::message);
     PhoneRemote phone(&player);
     phone.setSources(&playlists, &radio, &podcasts, &theme);
+    phone.setRecap(&recap);
     QObject::connect(&servers, &Servers::message, &player, &Player::message);
     QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;
@@ -139,6 +150,7 @@ int main(int argc, char *argv[]) {
     remote.addCommand("podcast", [&podcasts](const QStringList &args) { return podcasts.command(args); });
     remote.addCommand("follow", [&follow](const QStringList &args) { return follow.command(args); });
     remote.addCommand("phone", [&phone](const QStringList &args) { return phone.command(args); });
+    remote.addCommand("recap", [&recap](const QStringList &args) { return recap.command(args); });
     remote.addCommand("spotify", [&spotify](QStringList args) {
         if (args.size() >= 2 && args[args.size() - 2] == "--secret") {
             const QString key = args.takeLast();
@@ -245,6 +257,8 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("follow", &follow);
     context->setContextProperty("spotify", &spotify);
     context->setContextProperty("phone", &phone);
+    context->setContextProperty("listens", &listens);
+    context->setContextProperty("recap", &recap);
     context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);

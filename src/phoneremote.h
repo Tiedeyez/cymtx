@@ -12,6 +12,7 @@ class Player;
 class Playlists;
 class Podcasts;
 class Radio;
+class Recap;
 class Theme;
 class QTcpSocket;
 
@@ -56,6 +57,7 @@ public:
     int listeners() const { return int(m_listeners.size()); }
     // What the app browses besides the queue; any may be left out.
     void setSources(Playlists *playlists, Radio *radio, Podcasts *podcasts, Theme *theme);
+    void setRecap(Recap *recap) { m_recap = recap; }
     // A song's id on the phone: 16 characters of a hash of its path.
     static QString trackId(const QString &path);
     // Whose tailnet login may use it (for tests: set it directly).
@@ -95,6 +97,7 @@ private:
     Radio *m_radio = nullptr;
     Podcasts *m_podcasts = nullptr;
     Theme *m_theme = nullptr;
+    Recap *m_recap = nullptr;
     QHash<QString, QString> m_ids;  // track id -> path, rebuilt when the library changes
     AudioOutput *m_audio = nullptr;
     QList<QTcpSocket *> m_listeners;

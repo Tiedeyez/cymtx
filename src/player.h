@@ -285,6 +285,8 @@ public slots:
     void startSleep(int minutes);
     void cancelSleep();
     void flush();
+    // Reports the listening so far on the current song (see listened()).
+    void finishListen();
 
 signals:
     void currentChanged();
@@ -303,6 +305,10 @@ signals:
     void analysisProgress();
     void seeked(double seconds);
     void message(const QString &text);
+    // A stretch of listening ended (the song changed, or CymtX is closing):
+    // what it was, how many seconds of it played, and whether that counted
+    // as a play. For the listening history (src/listens.h).
+    void listened(const QString &path, const Track &track, double seconds, bool counted, double bpm);
     // CymtX's own music was asked to play while another app was followed.
     void followEnded();
 

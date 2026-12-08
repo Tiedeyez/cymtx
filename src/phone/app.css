@@ -104,6 +104,34 @@ h2.section { font-size: 19px; margin: 22px 0 8px; }
 .tripRow { display: flex; gap: 10px; align-items: center; }
 .tripRow select { background: var(--raised2); border: 0; border-radius: 10px; padding: 9px 10px; }
 
+/* Recap */
+.recapBanner { display: grid; gap: 2px; width: 100%; text-align: left; padding: 14px; margin: 4px 0 12px; border-radius: 12px;
+  background: var(--accent); color: var(--on-accent); }
+.recapBanner span { font-size: 14px; opacity: .85; }
+.rnav { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; }
+.rnav .flip svg { transform: scaleX(-1); }
+.rnav button:disabled { opacity: .3; }
+.rcard { background: var(--raised); border-radius: 16px; padding: 18px; margin: 0 0 12px; }
+.rcard h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
+.rcard p { margin: 4px 0 0; }
+.rcard .big { font-size: 26px; font-weight: 800; line-height: 1.15; }
+.rcard.rhero { background: linear-gradient(160deg, var(--raised2), var(--raised)); }
+.rcard.rhero .huge { font-size: 64px; font-weight: 900; color: var(--accent); line-height: 1; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.rcard.persona { background: var(--accent); color: var(--on-accent); }
+.rcard.persona .big { font-size: 34px; }
+.rlist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.rlist li { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.rlist .thumb { width: 44px; height: 44px; border-radius: 6px; flex: none; object-fit: cover; background: var(--raised2); }
+.rlist .thumb.letter { display: grid; place-items: center; font-weight: 700; color: var(--muted); }
+.rlist .rank { width: 18px; color: var(--muted); font-weight: 700; flex: none; }
+.rlist li:first-child .rank { color: var(--accent); }
+.rlist .body { flex: 1; min-width: 0; }
+.rlist .t { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.rlist .s { display: block; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clock { display: flex; align-items: flex-end; gap: 3px; height: 90px; }
+.clock span { flex: 1; background: var(--accent); border-radius: 2px; min-height: 3px; }
+.clockAxis { display: flex; justify-content: space-between; font: 11px ui-monospace, monospace; color: var(--muted); margin-top: 4px; }
+
 /* Settings */
 .group { background: var(--raised); border-radius: 12px; margin: 8px 0 18px; overflow: hidden; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 52px; }

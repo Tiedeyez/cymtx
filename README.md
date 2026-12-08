@@ -223,6 +223,12 @@ Everything below plays through CymtX itself (Blend, the equalizer, loudness
 and the visuals included) unless it says otherwise. See
 [DISCLOSURE.md](DISCLOSURE.md) for exactly what each one sends and keeps.
 
+- **Recap**. Your listening for a month, a quarter, a year or all time, in
+  the spirit of the yearly recaps the streaming services make, but worked
+  out on this computer from a history that never leaves it: top songs,
+  artists and albums, your biggest day, the song on repeat, the hours you
+  listen, radio countries, a persona, and a playlist of your top songs.
+  Pause the history or forget any part of it whenever you like.
 - **Radio** (9). About 50,000 live stations from the community directory at
   radio-browser.info: search by name, genre or country, keep favourites.
   The song a station is playing shows as the title when the station sends

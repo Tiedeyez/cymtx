@@ -318,5 +318,53 @@
   "%n days ago": {
     "one": "%n day ago",
     "other": "%n days ago"
+  },
+  "%1:00, %n minutes": {
+    "one": "%1:00, %n minute",
+    "other": "%1:00, %n minutes"
+  },
+  "%n artists": {
+    "one": "%n artist",
+    "other": "%n artists"
+  },
+  "%n artists were new to you.": {
+    "one": "%n artist was new to you.",
+    "other": "%n artists were new to you."
+  },
+  "%n countries": {
+    "one": "%n country",
+    "other": "%n countries"
+  },
+  "%n days": {
+    "one": "%n day",
+    "other": "%n days"
+  },
+  "%n days in a row at best": {
+    "one": "%n day in a row at best",
+    "other": "%n days in a row at best"
+  },
+  "%n minutes": {
+    "one": "%n minute",
+    "other": "%n minutes"
+  },
+  "%n times on %1": {
+    "one": "once on %1",
+    "other": "%n times on %1"
+  },
+  "Made the playlist “Recap · %1” with your %n top songs.": {
+    "one": "Made the playlist “Recap · %1” with your top song.",
+    "other": "Made the playlist “Recap · %1” with your %n top songs."
+  },
+  "You listened %n days in a row.": {
+    "one": "You listened %n day in a row.",
+    "other": "You listened %n days in a row."
+  },
+  "You played %1 %n times.": {
+    "one": "You played %1 once.",
+    "other": "You played %1 %n times."
+  },
+  "Your radio visited %n countries.": {
+    "one": "Your radio visited %n country.",
+    "other": "Your radio visited %n countries."
   }
 }

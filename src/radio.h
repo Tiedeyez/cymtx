@@ -64,6 +64,8 @@ public:
     // entry is unusable (no uuid, no http(s) stream).
     static QVariantMap parseStation(const QJsonObject &o);
     static QString uri(const QString &uuid) { return QStringLiteral("radio:") + uuid; }
+    // A station CymtX has seen (played, searched, saved), or empty.
+    QVariantMap known(const QString &uuid) const { return m_known.value(uuid); }
 
     static constexpr int MaxResults = 80;
     static constexpr int MaxRecent = 20;

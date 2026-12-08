@@ -725,6 +725,7 @@ void Player::startTrack(int index, double at, bool autoplay) {
 void Player::advanceTo(int index) {
     if (index != m_index || !live())
         m_liveRetries = 0;
+    finishListen();
     m_index = index;
     m_currentTrack = m_library->describe(currentPath());
     m_counted = false;
@@ -1387,6 +1388,12 @@ void Player::cancelSleep() {
 void Player::scheduleSave() {
     if (!m_saveTimer.isActive())
         m_saveTimer.start();
+}
+
+void Player::finishListen() {
+    if (m_listened >= 1 && !currentPath().isEmpty())
+        emit listened(currentPath(), m_currentTrack, m_listened, m_counted, m_currentAnalysis.bpm);
+    m_listened = 0;
 }
 
 void Player::flush() {

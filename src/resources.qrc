@@ -66,6 +66,7 @@
         <file alias="FollowPage.qml">FollowPage.qml</file>
         <file alias="SpotifyPage.qml">SpotifyPage.qml</file>
         <file alias="PhonePage.qml">PhonePage.qml</file>
+        <file alias="RecapPage.qml">RecapPage.qml</file>
         <file alias="SourceRow.qml">SourceRow.qml</file>
         <file alias="EqPanel.qml">EqPanel.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>
