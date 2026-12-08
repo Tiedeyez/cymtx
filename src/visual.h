@@ -74,6 +74,9 @@ public:
     }
     bool active() const { return m_active; }
     void setActive(bool active);
+    // Kept running for the phone's visual too, even with the window hidden
+    // (the window's own `active` binding turns off when it is minimised).
+    void setRemote(bool remote);
     // The average of bands [from, to), for visuals drawn in QML shaders.
     Q_INVOKABLE double bandAverage(int from, int to) const { return average(from, to); }
 
@@ -96,7 +99,8 @@ private:
 
     Engine *m_engine;
     QTimer m_timer;
-    bool m_active = false;
+    bool m_active = false, m_remote = false;
+    void run();
     std::vector<float> m_history, m_read, m_wave;
     size_t m_historyPos = 0;
     std::vector<float> m_bands, m_peaks, m_peakVelocity, m_fresh;

@@ -25,6 +25,8 @@
 #include "theme.h"
 #include "player.h"
 #include "safety.h"
+#include "phoneaudio.h"
+#include "visual.h"
 
 namespace {
 constexpr int MaxHeader = 8192;
@@ -40,6 +42,7 @@ constexpr Asset Assets[] = {
     {"", ":/phone/index.html", "text/html; charset=utf-8"},
     {"index.html", ":/phone/index.html", "text/html; charset=utf-8"},
     {"app.js", ":/phone/app.js", "text/javascript; charset=utf-8"},
+    {"visual.js", ":/phone/visual.js", "text/javascript; charset=utf-8"},
     {"app.css", ":/phone/app.css", "text/css; charset=utf-8"},
     {"manifest.webmanifest", ":/phone/manifest.webmanifest", "application/manifest+json"},
     {"icon-180.png", ":/phone/icon-180.png", "image/png"},
@@ -82,6 +85,14 @@ PhoneRemote::PhoneRemote(Player *player, const QString &configDirectory, QObject
                                ? QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/cymtx"
                                : configDirectory;
     m_file = config + "/phone.json";
+    m_clock.start();
+    // Comments down the visual streams while the music is paused (no frames
+    // then), so nothing between here and the phone closes them as idle.
+    m_keepAlive.setInterval(10000);
+    connect(&m_keepAlive, &QTimer::timeout, this, [this] {
+        for (const Watcher &w : std::as_const(m_watchers))
+            w.socket->write(":\n\n");
+    });
     load();
     connect(&m_server, &QTcpServer::newConnection, this, [this] {
         while (QTcpSocket *s = m_server.nextPendingConnection())
@@ -118,6 +129,8 @@ void PhoneRemote::setEnabled(bool on) {
         m_server.close();
         for (QTcpSocket *s : QList<QTcpSocket *>(m_listeners))
             s->abort();
+        for (const Watcher &w : QList<Watcher>(m_watchers))
+            w.socket->abort();
         if (m_shared)
             unshare();
     }
@@ -208,9 +221,11 @@ void PhoneRemote::serve(QTcpSocket *socket) {
                     f.open(QIODevice::ReadOnly);
                     return answer(socket, 200, a.type, f.readAll());
                 }
-        if (method == "GET" && rest == "listen.mp3" && m_audio)
-            return listen(socket);
         const QUrlQuery query(QUrl(QString::fromLatin1(request.value(1))).query());
+        if (method == "GET" && rest == "listen.mp3" && m_audio)
+            return listen(socket, query.queryItemValue("n"));
+        if (method == "GET" && rest == "api/visual" && m_spectrum)
+            return watch(socket, query);
         if (method == "GET" && rest == "api/cover") {
             const QString id = query.hasQueryItem("id") ? query.queryItemValue("id", QUrl::FullyDecoded)
                                                         : (m_player ? m_player->shownAlbumId() : QString());
@@ -314,8 +329,11 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             s.insert("eqPreset", m_player->eqPreset());
             s.insert("eqPresets", QJsonArray::fromStringList(m_player->eqPresets()));
             s.insert("eq", m_player->eqEnabled());
-            if (m_theme)
+            if (m_theme) {
                 s.insert("accent", m_theme->accent());
+                s.insert("palette", QJsonArray::fromStringList(m_theme->palette()));
+            }
+            s.insert("calm", m_player->calm());
             return {{"status", s}, {"queue", queue}};
         }
         if (rest == "api/queue") {
@@ -599,8 +617,23 @@ void PhoneRemote::setAudio(AudioOutput *audio) {
     audio->setPhoneAvailable(m_enabled);
 }
 
-void PhoneRemote::listen(QTcpSocket *socket) {
+namespace {
+// The page names its streams with a short random word, so its visual can
+// ask how far into its own stream the phone is. Anything else is ignored.
+QString cleanNonce(const QString &nonce) {
+    if (nonce.isEmpty() || nonce.size() > 32)
+        return {};
+    for (const QChar c : nonce)
+        if (!(c.isLetterOrNumber() && c.unicode() < 128))
+            return {};
+    return nonce;
+}
+}
+
+void PhoneRemote::listen(QTcpSocket *socket, const QString &nonce) {
     socket->setProperty("listening", true);
+    m_nonces.insert(socket, cleanNonce(nonce));
+    m_sent.insert(socket, 0);
     // Endless, like an internet radio station: no length, ends when either
     // side closes. Only MP3 frames go out: no titles, no paths.
     socket->write("HTTP/1.1 200 OK\r\nContent-Type: audio/mpeg\r\nCache-Control: no-store\r\n"
@@ -609,17 +642,125 @@ void PhoneRemote::listen(QTcpSocket *socket) {
     while (m_listeners.size() >= 4)
         m_listeners.takeFirst()->abort();
     m_listeners << socket;
-    connect(socket, &QTcpSocket::disconnected, this, [this, socket] { m_listeners.removeAll(socket); });
+    connect(socket, &QTcpSocket::disconnected, this, [this, socket] {
+        m_listeners.removeAll(socket);
+        m_nonces.remove(socket);
+        m_sent.remove(socket);
+    });
 }
 
 void PhoneRemote::send(const QByteArray &mp3) {
     for (QTcpSocket *s : QList<QTcpSocket *>(m_listeners)) {
         // A phone that fell ten seconds behind (a dead connection the
         // system hasn't noticed yet) is let go rather than buffered forever.
-        if (s->bytesToWrite() > (PhoneAudioBacklog))
+        if (s->bytesToWrite() > (PhoneAudioBacklog)) {
             s->abort();
-        else
+        } else {
             s->write(mp3);
+            m_sent[s] += mp3.size();
+        }
+    }
+}
+
+void PhoneRemote::setSpectrum(Spectrum *spectrum) {
+    m_spectrum = spectrum;
+    connect(spectrum, &Spectrum::updated, this, &PhoneRemote::sendVisual);
+}
+
+QByteArray PhoneRemote::scopeTrace(const std::vector<float> &wave) {
+    constexpr int Columns = 128;
+    QByteArray out(Columns, char(128));
+    if (wave.size() < 4)
+        return out;
+    size_t start = wave.size() / 2;
+    for (size_t i = wave.size() / 2; i + 1 < wave.size() && i < wave.size() / 2 + 600; ++i)
+        if (wave[i] <= 0 && wave[i + 1] > 0) {
+            start = i;
+            break;
+        }
+    const size_t span = std::min<size_t>(wave.size() - start, 720);
+    for (int x = 0; x < Columns; ++x) {
+        const size_t a = start + size_t(double(x) / Columns * span), b = start + size_t(double(x + 1) / Columns * span);
+        float sum = 0;
+        size_t n = 0;
+        for (size_t i = a; i < std::max(a + 1, b) && i < wave.size(); ++i, ++n)
+            sum += wave[i];
+        const float v = n ? sum / float(n) : 0;
+        out[x] = char(std::clamp(int(std::lround(128 + v * 127)), 1, 255));
+    }
+    return out;
+}
+
+// The phone's visualiser: Server-Sent Events, up to 30 a second while the
+// music plays, each the spectrum's 64 bands (a byte each), the beat and the
+// loudness, and for the Phosphor visual a scope trace. Numbers only: no
+// titles, no paths. `n` names the phone's own audio stream: each frame then
+// says where in that stream it belongs, so a phone that hears the music a
+// couple of seconds late shows it in time with what it hears.
+void PhoneRemote::watch(QTcpSocket *socket, const QUrlQuery &query) {
+    socket->setProperty("listening", true);
+    socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
+                  "X-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\nX-Accel-Buffering: no\r\n"
+                  "Connection: close\r\n\r\nretry: 2000\n\n");
+    while (m_watchers.size() >= 4)
+        m_watchers.takeFirst().socket->abort();
+    const int fps = std::clamp(query.queryItemValue("fps").toInt(), 5, 30);
+    m_watchers << Watcher{socket, cleanNonce(query.queryItemValue("n")), query.queryItemValue("wave") == "1",
+                          1000 / (query.hasQueryItem("fps") ? fps : 30), 0};
+    connect(socket, &QTcpSocket::disconnected, this, [this, socket] {
+        m_watchers.removeIf([socket](const Watcher &w) { return w.socket == socket; });
+        if (m_watchers.isEmpty()) {
+            m_keepAlive.stop();
+            if (m_spectrum)
+                m_spectrum->setRemote(false);
+        }
+    });
+    m_spectrum->setRemote(true);
+    m_keepAlive.start();
+}
+
+void PhoneRemote::sendVisual() {
+    if (m_watchers.isEmpty() || !m_spectrum)
+        return;
+    const qint64 now = m_clock.elapsed();
+    QByteArray head, bands, trace;
+    for (Watcher &w : m_watchers) {
+        if (now < w.due)
+            continue;
+        // The spectrum ticks every 16 ms: half a tick's slack keeps 30 a
+        // second at every other tick instead of every one.
+        w.due = w.due + w.every > now ? w.due + w.every : now + w.every - 8;
+        // A phone that stopped reading is let go before it piles up.
+        if (w.socket->bytesToWrite() > 256 * 1024) {
+            w.socket->abort();
+            continue;
+        }
+        if (w.socket->bytesToWrite() > 32 * 1024)
+            continue;
+        if (head.isEmpty()) {
+            QByteArray b(Spectrum::Bands, 0);
+            const auto &values = m_spectrum->bands();
+            for (int i = 0; i < Spectrum::Bands && i < int(values.size()); ++i)
+                b[i] = char(std::clamp(int(std::lround(values[size_t(i)] * 255)), 0, 255));
+            bands = b.toBase64();
+            head = QByteArray::number(now) + ',';
+        }
+        double at = -1;
+        if (!w.nonce.isEmpty())
+            for (int i = int(m_listeners.size()) - 1; i >= 0; --i)
+                if (m_nonces.value(m_listeners[i]) == w.nonce) {
+                    at = double(m_sent.value(m_listeners[i])) / (PhoneAudio::Bitrate * 1000 / 8);
+                    break;
+                }
+        QByteArray line = "data: " + head + QByteArray::number(at, 'f', 3) + ',' +
+                          QByteArray::number(std::clamp(int(std::lround(m_spectrum->pulse() * 255)), 0, 255)) + ',' +
+                          QByteArray::number(std::clamp(int(std::lround(m_spectrum->level() * 255)), 0, 255)) + ',' + bands;
+        if (w.wave) {
+            if (trace.isEmpty())
+                trace = scopeTrace(m_spectrum->wave()).toBase64();
+            line += ',' + trace;
+        }
+        w.socket->write(line + "\n\n");
     }
 }
 

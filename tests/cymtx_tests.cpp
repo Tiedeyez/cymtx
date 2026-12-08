@@ -4879,6 +4879,115 @@ private slots:
             QVERIFY(!saved.readAll().contains("phone"));
     }
 
+    void thePhoneVisualStreams() {
+        // The scope trace: a rising zero crossing first, then the shape.
+        std::vector<float> sine(2048);
+        for (size_t i = 0; i < sine.size(); ++i)
+            sine[i] = 0.5f * float(std::sin(2 * M_PI * 440 * double(i) / 48000 + 1.0));
+        const QByteArray trace = PhoneRemote::scopeTrace(sine);
+        QCOMPARE(trace.size(), 128);
+        QVERIFY(qAbs(int(uchar(trace[0])) - 128) < 12);
+        QVERIFY(uchar(trace[4]) > uchar(trace[0]));
+        int peak = 0;
+        for (char c : trace)
+            peak = std::max(peak, int(uchar(c)));
+        QVERIFY2(peak > 175 && peak < 200, QByteArray::number(peak));
+        QCOMPARE(PhoneRemote::scopeTrace({}), QByteArray(128, char(128)));
+
+        QTemporaryDir config, state, cache, music;
+        const QString song = music.filePath("Tone.wav");
+        std::vector<float> tone(48000 * 8);
+        for (size_t i = 0; i < tone.size(); ++i)
+            tone[i] = 0.3f * float(std::sin(2 * M_PI * 440 * double(i) / 48000));
+        writeWav(song, tone);
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        PhoneRemote phone(&player, config.path());
+        AudioOutput audio(&player.engine(), state.path());
+        Spectrum spectrum(&player.engine());
+        phone.setAudio(&audio);
+        phone.setSpectrum(&spectrum);
+        phone.setEnabled(true);
+        // The phone is the speaker, so the test makes no sound here.
+        QVERIFY(audio.command({"phone"}).value("ok").toBool());
+        auto open = [&](const QByteArray &path) {
+            auto *s = new QTcpSocket;
+            s->connectToHost(QHostAddress::LocalHost, phone.port());
+            s->waitForConnected(2000);
+            s->write("GET /" + phone.token().toUtf8() + "/" + path + " HTTP/1.1\r\nHost: x\r\n\r\n");
+            return s;
+        };
+        QTcpSocket *ear = open("listen.mp3?n=abc123");
+        QTcpSocket *eye = open("api/visual?fps=30&wave=1&n=abc123");
+        QTcpSocket *other = open("api/visual?fps=10&n=no/good");
+        QTRY_COMPARE_WITH_TIMEOUT(phone.watchers(), 2, 3000);
+        // The window isn't showing; the phone alone keeps the spectrum going.
+        QVERIFY(!spectrum.active());
+        player.playPaths({song});
+        player.setVolume(1);
+        QByteArray seen, seenOther;
+        QElapsedTimer clock;
+        clock.start();
+        while (clock.elapsed() < 2000) {
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 20);
+            ear->readAll();
+            seen += eye->readAll();
+            seenOther += other->readAll();
+        }
+        player.setVolume(0);
+        player.pause();
+        const int body = seen.indexOf("\r\n\r\n");
+        QVERIFY(body > 0);
+        QVERIFY(seen.left(body).contains("Content-Type: text/event-stream"));
+        QList<QByteArray> frames;
+        for (const QByteArray &line : seen.mid(body + 4).split('\n'))
+            if (line.startsWith("data: "))
+                frames << line.mid(6);
+        // Thirty a second (two seconds, less the start).
+        QVERIFY2(frames.size() >= 40 && frames.size() <= 66, QByteArray::number(frames.size()));
+        double last = -1, loudest = 0;
+        for (const QByteArray &f : frames) {
+            const QList<QByteArray> p = f.split(',');
+            QCOMPARE(p.size(), 6);
+            QCOMPARE(QByteArray::fromBase64(p[4]).size(), 64);
+            QCOMPARE(QByteArray::fromBase64(p[5]).size(), 128);
+            // Where in the phone's own stream the frame belongs, never back.
+            const double at = p[1].toDouble();
+            QVERIFY(at >= 0 && at >= last);
+            last = at;
+            loudest = std::max(loudest, p[3].toDouble());
+        }
+        QVERIFY2(last > 0.8 && last < 2.6, QByteArray::number(last));
+        QVERIFY(loudest > 10);
+        // Numbers only: nothing from the song (its name, its folder) goes out.
+        QVERIFY(!seen.contains("Tone") && !seen.contains(music.path().toUtf8()));
+        // A stream name that isn't one: no place in a stream, a third the rate.
+        QList<QByteArray> others;
+        for (const QByteArray &line : seenOther.split('\n'))
+            if (line.startsWith("data: "))
+                others << line.mid(6);
+        QVERIFY2(others.size() >= 12 && others.size() <= 23, QByteArray::number(others.size()));
+        QCOMPARE(others.first().split(',').value(1), QByteArray("-1.000"));
+        QCOMPARE(others.first().split(',').size(), 5);
+
+        // The status carries what the phone's visual needs.
+        QTcpSocket *ask = open("api/status");
+        QByteArray answer;
+        QTRY_VERIFY_WITH_TIMEOUT((answer += ask->readAll()).contains("}}") || ask->state() != QAbstractSocket::ConnectedState, 3000);
+        answer += ask->readAll();
+        QVERIFY(answer.contains("\"calm\":false"));
+        delete ask;
+
+        delete eye;
+        delete other;
+        QTRY_COMPARE_WITH_TIMEOUT(phone.watchers(), 0, 3000);
+        phone.setEnabled(false);
+        delete ear;
+    }
+
     void thePhoneAppBrowsesWithoutPaths() {
         QTemporaryDir config, state, cache, music;
         QDir().mkpath(music.filePath("Night Drive"));

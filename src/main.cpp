@@ -229,6 +229,7 @@ int main(int argc, char *argv[]) {
         player.setAudioProblem(QCoreApplication::translate("main", "ffmpeg isn't installed. Install it with: omarchy-pkg-add ffmpeg"));
 
     Spectrum spectrum(&player.engine());
+    phone.setSpectrum(&spectrum);
     qmlRegisterType<HaloView>("CymtX", 1, 0, "HaloView");
     qmlRegisterType<KaleidoPilot>("CymtX", 1, 0, "KaleidoPilot");
     qmlRegisterType<SandPlate>("CymtX", 1, 0, "SandPlate");

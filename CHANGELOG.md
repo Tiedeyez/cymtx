@@ -60,6 +60,15 @@ notes on its GitHub release page as well.
   this phone" streams CymtX's own mix (crossfades, EQ and all) to the page,
   and the computer goes quiet; "Play on the computer" brings it back. Lock
   screen controls work. Also in the sound panel and `cymtx output phone`.
+- **The visuals on your phone.** Now Playing on the phone draws the pixel
+  visuals (Ring around the cover, Skyline, Phosphor, Pulsar, Waterfall,
+  Warp and Aurora) as the same LED wall as the desktop; tap the cover to
+  change. CymtX measures the music on the computer and sends the phone 64
+  numbers a frame, so the phone does no audio work and the visual keeps
+  time with what you hear, even when the phone is the speaker and two
+  seconds behind. Titles decrypt into place, the playing song has its
+  little pixel meter, loading shows the pixel loader, and Settings has the
+  pixel wordmark. Reduce Motion, or Calm in CymtX, holds it all still.
 - **Sound panel.** Choose the output, mono, and playback speed (0.5x to 2x,
   pitch kept).
 - **Flowtunes** tunes show as Flowtunes, in their genre.

@@ -93,7 +93,7 @@ const send = (cmd, value) => post(cmd, { value });
 
 // ---------- state ----------
 let status = {}, onPhone = false, userPaused = false, retry = 0, coverKey = "", queueKey = "", seeking = false;
-let albums = null, albumsAt = 0;
+let albums = null, albumsAt = 0, streamName = "";
 const audio = $("audio");
 
 // ---------- navigation ----------
@@ -130,11 +130,15 @@ async function render(restore) {
   const route = current();
   $("back").hidden = stacks[tab].length < 2;
   const view = $("view");
+  // The pixel loader, only if the view takes a moment.
+  const slow = setTimeout(() => { if (token === renderToken) view.replaceChildren(V.loader()); }, 180);
   try {
     const content = await VIEWS[route.view](route);
+    clearTimeout(slow);
     if (token !== renderToken) return;
     view.replaceChildren(content);
   } catch (e) {
+    clearTimeout(slow);
     if (token !== renderToken) return;
     view.replaceChildren(h("p", { class: "empty", text: "Can't reach CymtX. Is it running, with the phone remote on?" }));
   }
@@ -501,6 +505,7 @@ const VIEWS = {
     };
     const sleepLeft = s.sleep > 0 ? ` (${Math.ceil(s.sleep / 60)} min left)` : "";
     return h("div", {},
+      V.wordmark("CYMTX", 6, motion()),
       h("h2", { class: "section", text: "Play on" }),
       h("div", { class: "where", role: "group", "aria-label": "Play on" },
         h("button", { class: onPhone ? "on" : "", text: "This phone", onclick: () => { playHere(); setTimeout(render, 400); } }),
@@ -517,6 +522,10 @@ const VIEWS = {
         select("Equalizer", [["", "Off"], ...(s.eqPresets || []).map(p => [p, p])], s.eq ? s.eqPreset : "", v => send("eq", v)),
         select("Sleep timer" + sleepLeft, [[0, "Off"], [15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"], [90, "90 min"]], 0,
           v => send("sleep", Number(v)).then(() => toast(Number(v) ? "Sleeping in " + v + " min" : "Sleep timer off")))),
+      h("h2", { class: "section", text: "Look" }),
+      h("div", { class: "group" },
+        select("Visual", [["off", "Off (the cover)"], ...V.MODES.map(m => [m.id, m.name])], visualMode, v => setVisual(v, false))),
+      h("p", { class: "note", text: "Tap the cover in Now Playing to change it. The music is measured on the computer and sent as a few numbers, so the visual costs this phone little. It holds still with Reduce Motion on, or with Calm on in CymtX." }),
       h("h2", { class: "section", text: "On your Home Screen" }),
       h("p", { class: "note", text: "In Safari, tap Share, then Add to Home Screen. CymtX opens full screen, and keeps playing with the screen locked." }),
       h("p", { class: "note", text: `${(s.library || {}).songs || 0} songs · ${(s.library || {}).albums || 0} albums on your computer.` }));
@@ -579,8 +588,8 @@ function episodeRow(e) {
 }
 
 // ---------- now playing ----------
-function openPlayer() { $("player").hidden = false; $("player").querySelector(".scroll").scrollTop = 0; document.body.style.overflow = "hidden"; loadQueue(true); }
-function closePlayer() { $("player").hidden = true; document.body.style.overflow = ""; }
+function openPlayer() { $("player").hidden = false; $("player").querySelector(".scroll").scrollTop = 0; document.body.style.overflow = "hidden"; loadQueue(true); still(); wake(); }
+function closePlayer() { $("player").hidden = true; document.body.style.overflow = ""; wake(); }
 $("mini").onclick = openPlayer;
 $("closePlayer").onclick = closePlayer;
 setIcon($("closePlayer"), "down");
@@ -620,6 +629,7 @@ async function loadQueue(force) {
     if (!d.queue.length) { list.replaceChildren(h("li", { class: "empty", text: status.following ? "Following another app." : "The queue is empty." })); return; }
     list.replaceChildren(...d.queue.map(q => h("li", {},
       h("div", { class: "row" + (q.current ? " now" : "") },
+        q.current ? V.meter() : null,
         h("button", { class: "body", onclick: () => send("play", q.index), "aria-current": q.current ? "true" : null },
           h("span", { class: "t", text: q.title }), h("span", { class: "s", text: [q.artist, clock(q.duration)].filter(Boolean).join(" · ") })),
         h("button", { class: "icon small-btn", "aria-label": "Move up", disabled: q.index === 0,
@@ -636,7 +646,9 @@ async function loadQueue(force) {
 // starts at "now" instead of replaying what was buffered.
 function listen() {
   userPaused = false;
-  audio.src = "listen.mp3?" + Date.now();
+  // A fresh name per stream: the visual asks where in it the phone is.
+  streamName = Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  audio.src = "listen.mp3?n=" + streamName;
   audio.play().catch(() => toast("Tap play to start the sound here."));
 }
 function silence() { audio.pause(); audio.removeAttribute("src"); audio.load(); }
@@ -657,6 +669,122 @@ if ("mediaSession" in navigator) {
   ms.setActionHandler("previoustrack", () => send("previous"));
 }
 
+// ---------- the visual and the pixel meters ----------
+// What runs, and when: the visual only while Now Playing is open on it, the
+// little meters only while the mini player or the queue shows, and either
+// only with the page in view, the music playing and motion allowed. The
+// spectrum comes from CymtX (api/visual) at 30 frames a second for the
+// visual, 15 for the meters alone, and stops when nothing needs it.
+const V = window.CymtxVisual;
+const BG = "#0d0c10";
+const CELL = 6;
+const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
+const pixels = new V.Pixels();
+const feed = new V.Feed();
+let screen = null, visualMode = localStorage.getItem("cymtx.visual") || "ring";
+let coloursSeen = "", songSeen = null, raf = 0, lastFrame = 0, nameTimer = 0;
+const eased = { pulse: 0, level: 0, low: 0, mid: 0, high: 0 };
+if (visualMode !== "off" && !V.MODES.some(m => m.id === visualMode)) visualMode = "ring";
+pixels.setMode(visualMode === "off" ? "ring" : visualMode);
+$("miniMeter").append(V.meter());
+
+function motion() { return !reduce.matches && !status.calm; }
+function visualShown() { return !$("player").hidden && visualMode !== "off" && !document.hidden; }
+function metersShown() { return !document.hidden && (!$("mini").hidden || !$("player").hidden); }
+function playingHere() { return !!status.playing && (!onPhone || !audio.paused); }
+function stageLabel() {
+  const name = visualMode === "off" ? "Off" : V.MODES.find(m => m.id === visualMode).name;
+  $("stage").setAttribute("aria-label", `Visual: ${name}. Tap to change.`);
+}
+function sizeVisual() {
+  const stage = $("stage");
+  const w = Math.ceil(stage.clientWidth / CELL), hh = Math.ceil(stage.clientHeight / CELL);
+  if (!w || !hh) return;
+  pixels.resize(w, hh);
+  const canvas = $("visual");
+  canvas.style.width = w * CELL + "px";
+  canvas.style.height = hh * CELL + "px";
+}
+// One frame without moving on, so a held or paused visual isn't empty.
+function still() {
+  if (visualMode === "off" || $("player").hidden) return;
+  if (!screen) screen = new V.Screen($("visual"));
+  sizeVisual();
+  $("cover").style.scale = "";
+  pixels.step(0, { pulse: 0, level: 0.3, low: 0.3, mid: 0.3, high: 0.3 });
+  screen.draw(pixels, CELL, Math.min(2, window.devicePixelRatio || 1), 0);
+}
+function setVisual(mode, announce) {
+  visualMode = mode;
+  localStorage.setItem("cymtx.visual", mode);
+  $("stage").dataset.mode = mode;
+  if (mode !== "off") pixels.setMode(mode);
+  stageLabel();
+  if (announce) {
+    const label = $("visualName");
+    V.scramble(label, (mode === "off" ? "Off" : V.MODES.find(m => m.id === mode).name).toUpperCase(), motion(), 300);
+    label.classList.add("show");
+    clearTimeout(nameTimer);
+    nameTimer = setTimeout(() => label.classList.remove("show"), 1100);
+  }
+  still();
+  wake();
+}
+$("stage").onclick = () => {
+  const order = ["off", ...V.MODES.map(m => m.id)];
+  setVisual(order[(order.indexOf(visualMode) + 1) % order.length], true);
+};
+$("stage").dataset.mode = visualMode;
+stageLabel();
+new ResizeObserver(() => still()).observe($("stage"));
+
+// Opens, changes or closes the spectrum stream to match what is on screen.
+function wantFeed() {
+  if (!motion() || !playingHere()) return null;
+  if (visualShown()) return { fps: 30, wave: visualMode === "phosphor" };
+  if (metersShown()) return { fps: 15, wave: false };
+  return null;
+}
+function wake() {
+  const want = wantFeed();
+  if (want) feed.open(want.fps, want.wave, onPhone ? streamName : "");
+  else feed.close();
+  if (want && !raf) { lastFrame = performance.now(); raf = requestAnimationFrame(frame); }
+  if (!want) for (const m of document.getElementsByClassName("peq")) V.setMeter(m, [0.25, 0.5, 0.25]);
+}
+// Like the desktop's MotionClock: quick to rise, softer to fall.
+const ease = (now, target, dt, rise, fall) => now + (target - now) * (1 - Math.exp(-dt * (target > now ? rise : fall)));
+function frame(now) {
+  raf = 0;
+  const want = wantFeed();
+  if (!want) { wake(); return; }
+  const dt = Math.min((now - lastFrame) / 1000, 1 / 20);
+  lastFrame = now;
+  const m = feed.sample(onPhone ? audio.currentTime : null);
+  if (m.fresh) {
+    const avg = (a, b) => { let t = 0; for (let i = a; i < b; ++i) t += m.bands[i]; return t / (b - a); };
+    eased.pulse = ease(eased.pulse, m.pulse, dt, 40, 9);
+    eased.level = ease(eased.level, m.level, dt, 14, 5);
+    eased.low = ease(eased.low, avg(0, 10), dt, 20, 6);
+    eased.mid = ease(eased.mid, avg(10, 36), dt, 20, 6);
+    eased.high = ease(eased.high, avg(36, 64), dt, 20, 6);
+  }
+  const levels = [eased.low, eased.mid, eased.high];
+  for (const el of document.getElementsByClassName("peq")) V.setMeter(el, levels);
+  if (visualShown()) {
+    if (!screen) { screen = new V.Screen($("visual")); sizeVisual(); }
+    pixels.bands.set(m.bands);
+    pixels.wave = m.wave;
+    pixels.step(dt, eased);
+    screen.draw(pixels, CELL, Math.min(2, window.devicePixelRatio || 1), eased.pulse);
+    if (visualMode === "ring") $("cover").style.scale = String(1 + eased.pulse * 0.015);
+  }
+  raf = requestAnimationFrame(frame);
+}
+reduce.addEventListener("change", () => { still(); wake(); });
+audio.addEventListener("playing", wake);
+audio.addEventListener("pause", wake);
+
 // ---------- status ----------
 function contrast(hex) {
   const m = /^#?([0-9a-f]{6})/i.exec(hex || "");
@@ -675,17 +803,24 @@ async function refresh() {
     document.documentElement.style.setProperty("--accent", status.accent);
     document.documentElement.style.setProperty("--on-accent", contrast(status.accent) || "#14111a");
   }
+  const colours = [0, 1, 2, 3, 4, 5].map(i => (status.palette || [])[i] || status.accent || "#c792ea").join(" ");
+  if (colours !== coloursSeen) { coloursSeen = colours; pixels.setColours(colours.split(" "), BG); still(); }
   onPhone = status.output === "phone";
   if (!onPhone && audio.getAttribute("src")) silence();
   const has = !!status.title;
   $("mini").hidden = !has;
-  $("miniTitle").textContent = status.title || "";
-  $("miniArtist").textContent = status.artist || "";
+  const song = (status.title || "") + "\n" + (status.artist || "") + "\n" + (status.album || "");
+  if (song !== songSeen) {
+    songSeen = song;
+    // The title decrypts into place, as on the desktop.
+    V.scramble($("miniTitle"), status.title || "", motion());
+    V.scramble($("title"), status.title || "Nothing playing", motion());
+    $("miniArtist").textContent = status.artist || "";
+    $("artist").textContent = [status.artist, status.album].filter(Boolean).join(" · ");
+  }
   setIcon($("miniToggle"), status.playing ? "pause" : "play");
   setIcon($("toggle"), status.playing ? "pause" : "play");
   $("miniFill").style.width = status.duration > 0 ? Math.min(100, 100 * status.position / status.duration) + "%" : (status.live ? "100%" : "0");
-  $("title").textContent = status.title || "Nothing playing";
-  $("artist").textContent = [status.artist, status.album].filter(Boolean).join(" · ");
   if (!seeking) {
     $("seek").max = String(Math.max(1, Math.floor(status.duration || 0)));
     $("seek").value = String(Math.floor(status.position || 0));
@@ -721,10 +856,11 @@ async function refresh() {
   }
   if ("mediaSession" in navigator && onPhone) navigator.mediaSession.playbackState = status.playing ? "playing" : "paused";
   loadQueue(false);
+  wake();
 }
 
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (!$("actions").hidden) closeSheet(); else if (!$("player").hidden) closePlayer(); } });
-document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); wake(); });
 buildTabs();
 render();
 refresh();

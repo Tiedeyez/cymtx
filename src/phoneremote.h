@@ -3,7 +3,11 @@
 #include <QJsonObject>
 #include <QObject>
 #include <QHash>
+#include <QElapsedTimer>
+#include <QPointer>
 #include <QTcpServer>
+#include <QTimer>
+#include <vector>
 #include <QUrlQuery>
 #include <QVariantMap>
 
@@ -13,6 +17,7 @@ class Playlists;
 class Podcasts;
 class Radio;
 class Recap;
+class Spectrum;
 class Theme;
 class QTcpSocket;
 
@@ -58,6 +63,13 @@ public:
     // What the app browses besides the queue; any may be left out.
     void setSources(Playlists *playlists, Radio *radio, Podcasts *podcasts, Theme *theme);
     void setRecap(Recap *recap) { m_recap = recap; }
+    // The music's spectrum, streamed to the phone's visualiser (api/visual).
+    void setSpectrum(Spectrum *spectrum);
+    int watchers() const { return int(m_watchers.size()); }
+    // An oscilloscope trace for the phone: from a rising zero crossing near
+    // the middle of `wave`, about 15 ms of sound averaged into 128 columns,
+    // each a byte (128 is silence). The same trigger as the desktop's Phosphor.
+    static QByteArray scopeTrace(const std::vector<float> &wave);
     // A song's id on the phone: 16 characters of a hash of its path.
     static QString trackId(const QString &path);
     // Whose tailnet login may use it (for tests: set it directly).
@@ -87,8 +99,10 @@ private:
     QStringList pathsFor(const QJsonValue &ids);
     QVariantMap station(const QString &uuid) const;
     void readTailscale();
-    void listen(QTcpSocket *socket);
+    void listen(QTcpSocket *socket, const QString &nonce);
     void send(const QByteArray &mp3);
+    void watch(QTcpSocket *socket, const QUrlQuery &query);
+    void sendVisual();
     void save();
     void load();
 
@@ -101,6 +115,20 @@ private:
     QHash<QString, QString> m_ids;  // track id -> path, rebuilt when the library changes
     AudioOutput *m_audio = nullptr;
     QList<QTcpSocket *> m_listeners;
+    // Per stream: the page's name for it, and the MP3 bytes sent so far,
+    // which at a constant bit rate say exactly how far into it the phone is.
+    QHash<QTcpSocket *, QString> m_nonces;
+    QHash<QTcpSocket *, qint64> m_sent;
+    struct Watcher {
+        QTcpSocket *socket;
+        QString nonce;
+        bool wave;
+        qint64 every, due;
+    };
+    QList<Watcher> m_watchers;
+    QPointer<Spectrum> m_spectrum;
+    QTimer m_keepAlive;
+    QElapsedTimer m_clock;
     QString m_file;
     QTcpServer m_server;
     bool m_enabled = false, m_shared = false;

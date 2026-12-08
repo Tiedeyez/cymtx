@@ -259,7 +259,9 @@ and the visuals included) unless it says otherwise. See
   sound settings. It stays on this computer
   until you share it to your tailnet, and needs its own secret link even
   then. **Play on this phone** makes the phone the speaker: the same mix,
-  about two seconds behind, with lock screen controls.
+  about two seconds behind, with lock screen controls. Now Playing there
+  has the pixel visuals too (tap the cover to change), in time with what
+  the phone hears.
 - **Sound panel**: choose the output (remembered; it comes back when the
   device does), mono for one earbud, and speed from 0.5x to 2x with the
   pitch kept.

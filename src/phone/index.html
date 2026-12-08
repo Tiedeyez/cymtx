@@ -26,6 +26,7 @@
   <span class="progress"><span id="miniFill"></span></span>
   <img id="miniCover" alt="">
   <span class="text"><span id="miniTitle"></span><span id="miniArtist"></span></span>
+  <span id="miniMeter"></span>
   <span id="miniToggle" class="icon" role="button" aria-label="Play or pause"></span>
 </button>
 
@@ -34,7 +35,11 @@
 <section id="player" class="sheet" hidden aria-label="Now playing">
   <div class="grab"><button id="closePlayer" class="icon" aria-label="Close"></button><span id="whereTag"></span></div>
   <div class="scroll">
-    <img id="cover" class="cover" alt="">
+    <button id="stage" class="stage" data-mode="ring">
+      <canvas id="visual" aria-hidden="true"></canvas>
+      <img id="cover" class="cover" alt="">
+      <span id="visualName" class="visualName" aria-hidden="true"></span>
+    </button>
     <h2 id="title">Nothing playing</h2>
     <p id="artist" class="muted"></p>
     <input id="seek" type="range" min="0" max="100" step="1" value="0" aria-label="Position">
@@ -65,6 +70,7 @@
 </div>
 <div id="toast" role="status" aria-live="polite"></div>
 <audio id="audio" preload="none"></audio>
+<script src="visual.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

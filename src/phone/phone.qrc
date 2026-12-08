@@ -2,6 +2,7 @@
   <qresource prefix="/phone">
     <file>index.html</file>
     <file>app.js</file>
+    <file>visual.js</file>
     <file>app.css</file>
     <file>manifest.webmanifest</file>
     <file>icon-180.png</file>

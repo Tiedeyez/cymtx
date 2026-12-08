@@ -26,11 +26,24 @@ void Spectrum::setActive(bool active) {
     if (active == m_active)
         return;
     m_active = active;
-    if (active)
-        m_timer.start();
-    else
-        m_timer.stop();
+    run();
     emit activeChanged();
+}
+
+void Spectrum::setRemote(bool remote) {
+    if (remote == m_remote)
+        return;
+    m_remote = remote;
+    run();
+}
+
+void Spectrum::run() {
+    if (m_active || m_remote) {
+        if (!m_timer.isActive())
+            m_timer.start();
+    } else {
+        m_timer.stop();
+    }
 }
 
 std::vector<float> Spectrum::analyse(const std::vector<float> &samples) {

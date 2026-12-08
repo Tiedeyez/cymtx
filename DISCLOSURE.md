@@ -254,6 +254,16 @@ paths in the stream. It is never remembered, so CymtX always starts on the
 computer, and turning the phone remote off brings the sound back. Spotify
 and the apps CymtX follows keep playing on the computer.
 
+**The phone's visuals**: while Now Playing on the phone shows a visual (or
+its small playing meter shows) and the music plays, the page asks for
+`api/visual`, through the same address, token and login check. Up to 30
+times a second it gets numbers only: the 64 spectrum bands, the beat and
+the loudness, for the Phosphor visual a 128-point scope trace, and when
+the phone is the speaker, how many seconds into its own audio stream the
+frame belongs (the page names its stream with a random word for that).
+No titles, tags or paths. The page closes it when it is hidden, paused,
+or set to hold still.
+
 **Online lyrics** (the "Turn on online lyrics" button, or
 `cymtx lyrics online on`): when a song starts and no lyrics for it are on
 this computer or already cached, CymtX asks lrclib.net, a free lyrics
