@@ -5,6 +5,10 @@ notes on its GitHub release page as well.
 
 ## 1.3.0 (not released yet)
 
+- **Six ways to see your albums.** Beside the grid: a graph of artists and
+  who features whom, a word cloud of artists, a timeline of covers stacked
+  by year, a treemap of where the hours go, and a galaxy with the most
+  played at its core. Tabs or G switch between them; the choice is kept.
 - **Internet radio.** About 50,000 live stations from radio-browser.info,
   searchable by name, genre and country, with favourites. A station's song
   shows as the title when it sends one; a station that drops is dialled

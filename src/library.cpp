@@ -1017,6 +1017,29 @@ QString AlbumModel::idAt(int row) const {
     return row >= 0 && row < int(m_rows.size()) ? m_library->albums()[size_t(m_rows[size_t(row)])].id : QString();
 }
 
+QVariantList AlbumModel::snapshot() const {
+    QVariantList out;
+    out.reserve(qsizetype(m_rows.size()));
+    const auto &albums = m_library->albums();
+    const auto &tracks = m_library->tracks();
+    for (int row : m_rows) {
+        const Album &a = albums[size_t(row)];
+        int plays = 0;
+        QStringList guests;
+        for (int t : a.tracks) {
+            const Track &tr = tracks[size_t(t)];
+            plays += m_library->playCount(tr.path);
+            if (guests.size() < 64 && !tr.artist.isEmpty() && tr.artist != a.artist && !guests.contains(tr.artist))
+                guests << tr.artist;
+        }
+        out << QVariantMap{{"albumId", a.id},   {"title", a.title},
+                           {"artist", a.artist}, {"year", a.year},
+                           {"tracks", int(a.tracks.size())}, {"duration", a.duration},
+                           {"plays", plays},     {"guests", guests}};
+    }
+    return out;
+}
+
 void AlbumModel::rebuild() {
     beginResetModel();
     m_rows.clear();

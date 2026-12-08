@@ -1,0 +1,50 @@
+import QtQuick
+import QtQuick.Controls
+import CymtX
+
+// One album in the library maps: its cover, its name on hover or focus.
+// A click or Enter opens it, Space plays it.
+Item {
+    id: dot
+    property string albumId
+    property string title
+    property string artist
+    property string detail       // a second line under the artist, in the tip
+    property int coverSize: 128
+    signal opened(string albumId)
+
+    activeFocusOnTab: true
+    readonly property bool lit: hover.hovered || activeFocus
+    readonly property bool playingHere: player.albumId === albumId
+    z: lit ? 10 : 0
+    scale: lit && Style.motion ? 1.12 : 1
+    Behavior on scale { NumberAnimation { duration: Style.quick; easing.type: Easing.OutCubic } }
+
+    CoverArt {
+        anchors.fill: parent
+        albumId: dot.albumId
+        title: dot.title
+        size: dot.coverSize
+    }
+    Rectangle {
+        anchors.fill: parent
+        anchors.margins: -3
+        radius: Style.small + 3
+        color: "transparent"
+        border.width: dot.lit ? 3 : 2
+        border.color: dot.lit ? Style.accent : Style.accentText
+        visible: dot.lit || dot.playingHere
+    }
+
+    ToolTip.visible: lit
+    ToolTip.delay: 250
+    ToolTip.text: title + "\n" + Style.artistName(artist) + (detail.length ? "\n" + detail : "")
+
+    HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
+    TapHandler { onTapped: dot.opened(dot.albumId) }
+    Keys.onReturnPressed: opened(albumId)
+    Keys.onEnterPressed: opened(albumId)
+    Keys.onSpacePressed: player.playAlbum(albumId, 0)
+    Accessible.role: Accessible.Button
+    Accessible.name: title + ", " + Style.artistName(artist)
+}

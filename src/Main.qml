@@ -152,6 +152,8 @@ ApplicationWindow {
     Shortcut { sequence: "9"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(9) }
     Shortcut { sequence: "0"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(10) }
     Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; enabled: !win.typing && !namePrompt.visible && !win.welcoming; onActivated: win.newPlaylist([]) }
+    Shortcut { sequence: "G"; context: Qt.ApplicationShortcut; enabled: win.free && win.view === 0 && !win.nowPlaying; onActivated: albumGrid.cycleView(1) }
+    Shortcut { sequence: "Shift+G"; context: Qt.ApplicationShortcut; enabled: win.free && win.view === 0 && !win.nowPlaying; onActivated: albumGrid.cycleView(-1) }
     Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.nowPlaying = !win.nowPlaying }
     // L opens the lyrics, in Now Playing; again hides them.
     Shortcut {
@@ -280,8 +282,10 @@ ApplicationWindow {
                     readonly property Item currentItem: children[currentIndex] || null
 
                     AlbumGrid {
+                        id: albumGrid
                         focus: win.view === 0
                         onOpenAlbum: id => win.openAlbum(id)
+                        onSearchFor: text => sidebar.search.text = text
                         onChooseFolder: win.chooseMusicFolder()
                     }
                     AlbumPage {

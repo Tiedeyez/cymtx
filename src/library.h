@@ -195,6 +195,10 @@ public:
     int sort() const { return m_sort; }
     void setSort(int sort);
     Q_INVOKABLE QString idAt(int row) const;
+    // Every shown album as a map (albumId, title, artist, year, tracks,
+    // duration, plays, guests), in the shown order, for the library maps;
+    // guests are the songs' other credited artists, at most 64 an album.
+    Q_INVOKABLE QVariantList snapshot() const;
 
 signals:
     void queryChanged();

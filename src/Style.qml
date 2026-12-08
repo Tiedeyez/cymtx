@@ -140,6 +140,14 @@ QtObject {
         return out.join("  ·  ")
     }
 
+    // Each artist credited in "A & B", "A, B & C", "A x B" or "A feat. B",
+    // first billed first; [""] for no artist.
+    function credited(artist) {
+        const names = (artist || "").split(/\s*(?:,|&|\s[x×]\s|\b(?:feat\.?|ft\.|featuring)\s)\s*/i)
+                                     .map(n => n.trim()).filter(n => n.length)
+        return names.length ? names : [""]
+    }
+
     function artistName(artist) {
         if (artist === "*")
             return qsTr("Various artists")

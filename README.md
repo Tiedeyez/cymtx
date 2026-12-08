@@ -274,6 +274,18 @@ library, and a folder holding a `.cymtxignore` or `.nomedia` file is skipped,
 with every folder inside it (one marker hides a whole project's stems and bounces).
 Drop files or folders on the window to play them.
 
+Albums shows the library six ways; the tabs at the top (or G, Shift+G)
+switch between them and CymtX remembers the choice. **Grid**, every cover.
+**Graph**, each artist a hub with their albums around it, and a line between
+two artists when one is credited on the other's albums or songs. **Cloud**,
+the artists as words, as big as their song count, the most played in the
+accent colour. **Timeline**, a bar chart of covers stacked by year.
+**Treemap**, the whole library on one screen, each artist and album as big
+as its hours of music. **Galaxy**, covers on a sunflower spiral, the albums
+with the most songs and plays biggest and nearest the middle. Graph, Cloud
+and Galaxy drag to move and scroll to zoom; clicking an artist searches for
+them, clicking a cover opens the album. Search narrows every view.
+
 CymtX never changes, moves or deletes a music file.
 
 ## Keys
@@ -289,6 +301,7 @@ CymtX never changes, moves or deletes a music file.
 | A | Add the selected song to the queue |
 | `/`, Ctrl+F | Search |
 | 1 to 7 | Albums, Songs, Queue, Moments, Most played, Lost & Found, Library Doctor |
+| G, Shift+G | Albums as a grid, graph, cloud, timeline, treemap or galaxy |
 | U | Undo the last fix, or everything one press fixed (in the Library Doctor) |
 | F | Now Playing, full window |
 | L | Lyrics, live with the song (opens Now Playing) |

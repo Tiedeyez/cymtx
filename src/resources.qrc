@@ -46,6 +46,13 @@
         <file alias="SiegeGame.qml">SiegeGame.qml</file>
         <file alias="Secrets.qml">Secrets.qml</file>
         <file alias="AlbumGrid.qml">AlbumGrid.qml</file>
+        <file alias="AlbumDot.qml">AlbumDot.qml</file>
+        <file alias="MapViewport.qml">MapViewport.qml</file>
+        <file alias="AlbumGraph.qml">AlbumGraph.qml</file>
+        <file alias="AlbumCloud.qml">AlbumCloud.qml</file>
+        <file alias="AlbumTimeline.qml">AlbumTimeline.qml</file>
+        <file alias="AlbumTreemap.qml">AlbumTreemap.qml</file>
+        <file alias="AlbumGalaxy.qml">AlbumGalaxy.qml</file>
         <file alias="AlbumPage.qml">AlbumPage.qml</file>
         <file alias="TrackList.qml">TrackList.qml</file>
         <file alias="QueuePage.qml">QueuePage.qml</file>
