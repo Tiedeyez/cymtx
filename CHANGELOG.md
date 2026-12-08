@@ -3,6 +3,14 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
+## Unreleased
+
+- **Sound on the phone after headphones change.** When iOS stops the sound
+  by itself (Bluetooth headphones connected or taken off, a call, a reloaded
+  page), the phone's play button now shows play, one tap brings the sound
+  back, and the computer pauses with it. A stream that gets stuck starts
+  again after eight seconds.
+
 ## 1.3.0 (2026-12-08)
 
 - **Six ways to see your albums.** Beside the grid: a graph of artists and

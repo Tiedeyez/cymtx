@@ -92,7 +92,7 @@ async function post(cmd, body) {
 const send = (cmd, value) => post(cmd, { value });
 
 // ---------- state ----------
-let status = {}, onPhone = false, userPaused = false, retry = 0, coverKey = "", queueKey = "", seeking = false;
+let status = {}, onPhone = false, userPaused = false, retry = 0, stuck = 0, coverKey = "", queueKey = "", seeking = false;
 let albums = null, albumsAt = 0, streamName = "";
 const audio = $("audio");
 
@@ -600,10 +600,23 @@ setIcon($("repeat"), "repeat");
 setIcon($("back"), "back");
 
 function toggle() {
-  // Resuming here after iOS stopped the sound (a call, Siri): the stream
-  // has to start again from a tap.
-  if (onPhone && audio.paused && !status.playing) listen();
-  send("toggle");
+  // On the phone the button follows the phone's own sound. iOS stops it
+  // by itself (headphones connected or taken off, a call, Siri, a page it
+  // reloaded) while the computer still plays: a tap then starts the sound
+  // here again, from a fresh stream, instead of pausing the computer.
+  if (!onPhone) send("toggle");
+  else if (playingHere()) { userPaused = true; audio.pause(); send("pause"); }
+  else {
+    if (audio.paused) listen();
+    if (!status.playing) send("resume");
+  }
+  showToggle();
+}
+function showToggle() {
+  const on = playingHere();
+  setIcon($("miniToggle"), on ? "pause" : "play");
+  setIcon($("toggle"), on ? "pause" : "play");
+  if ("mediaSession" in navigator) navigator.mediaSession.playbackState = on ? "playing" : "paused";
 }
 $("toggle").onclick = toggle;
 $("miniToggle").onclick = e => { e.stopPropagation(); toggle(); };
@@ -651,7 +664,7 @@ function listen() {
   audio.src = "listen.mp3?n=" + streamName;
   audio.play().catch(() => toast("Tap play to start the sound here."));
 }
-function silence() { audio.pause(); audio.removeAttribute("src"); audio.load(); }
+function silence() { userPaused = true; clearTimeout(stuck); audio.pause(); audio.removeAttribute("src"); audio.load(); }
 function playHere() { listen(); send("output", "phone"); }
 function playThere() { silence(); send("output", "computer"); }
 const again = () => {
@@ -661,6 +674,26 @@ const again = () => {
 };
 audio.onerror = again;
 audio.onended = again;
+// iOS pauses the sound itself when the headphones change or a call comes
+// in. The computer pauses with it, as music apps do, so the song waits for
+// the next tap instead of playing on to no one.
+audio.addEventListener("pause", () => setTimeout(() => {
+  if (onPhone && audio.paused && !userPaused && audio.getAttribute("src") && status.playing) {
+    userPaused = true;
+    send("pause");
+  }
+  showToggle();
+}, 0));
+audio.addEventListener("playing", () => { clearTimeout(stuck); showToggle(); });
+// A route change can also leave the stream stuck without a pause: after
+// eight seconds of waiting, start a fresh one.
+const waiting = () => {
+  clearTimeout(stuck);
+  stuck = setTimeout(() => { if (onPhone && !userPaused && !audio.paused) listen(); }, 8000);
+};
+audio.addEventListener("waiting", waiting);
+audio.addEventListener("stalled", waiting);
+audio.addEventListener("timeupdate", () => clearTimeout(stuck));
 if ("mediaSession" in navigator) {
   const ms = navigator.mediaSession;
   ms.setActionHandler("play", () => { if (onPhone) listen(); send("resume"); });
@@ -818,8 +851,7 @@ async function refresh() {
     $("miniArtist").textContent = status.artist || "";
     $("artist").textContent = [status.artist, status.album].filter(Boolean).join(" · ");
   }
-  setIcon($("miniToggle"), status.playing ? "pause" : "play");
-  setIcon($("toggle"), status.playing ? "pause" : "play");
+  showToggle();
   $("miniFill").style.width = status.duration > 0 ? Math.min(100, 100 * status.position / status.duration) + "%" : (status.live ? "100%" : "0");
   if (!seeking) {
     $("seek").max = String(Math.max(1, Math.floor(status.duration || 0)));
@@ -837,6 +869,7 @@ async function refresh() {
   $("whereTag").textContent = onPhone ? "Playing on this phone" : "Playing on the computer";
   $("whereNote").textContent = onPhone && status.following
     ? "Spotify and the apps CymtX follows play on the computer only."
+    : onPhone && audio.paused ? "Tap play to hear it on this phone."
     : onPhone ? "About two seconds behind the buttons. The lock screen controls work too." : "";
   const key = (status.cover || "") + "|" + (status.title || "");
   if (key !== coverKey) {
@@ -854,7 +887,6 @@ async function refresh() {
       });
     }
   }
-  if ("mediaSession" in navigator && onPhone) navigator.mediaSession.playbackState = status.playing ? "playing" : "paused";
   loadQueue(false);
   wake();
 }
