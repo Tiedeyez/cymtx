@@ -78,7 +78,13 @@ QVariant QueueModel::data(const QModelIndex &index, int role) const {
     if (role == DriftRole)
         return m_player->isDrift(index.row());
     const Track *t = m_player->library()->track(path);
-    if (!t && QFileInfo::exists(path)) {
+    Track remote;
+    if (!t && Sources::isRemote(path)) {
+        // Radio, server songs, episodes: described fresh (a station's song
+        // title changes as it plays).
+        remote = m_player->library()->describe(path);
+        t = &remote;
+    } else if (!t && QFileInfo::exists(path)) {
         auto it = m_described.find(path);
         if (it == m_described.end())
             it = m_described.insert(path, m_player->library()->describe(path));

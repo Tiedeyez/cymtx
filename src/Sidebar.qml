@@ -91,13 +91,7 @@ Rectangle {
                 { view: 4, glyph: "moment", label: qsTr("Moments"), key: "4" },
                 { view: 5, glyph: "top", label: qsTr("Most played"), key: "5" },
                 { view: 6, glyph: "history", label: qsTr("Lost & Found"), key: "6" },
-                { view: 7, glyph: "doctor", label: qsTr("Library Doctor"), key: "7" },
-                { view: 9, glyph: "radio", label: qsTr("Radio"), key: "9" },
-                { view: 10, glyph: "podcast", label: qsTr("Podcasts"), key: "0" },
-                { view: 11, glyph: "server", label: qsTr("Servers"), key: "" },
-                { view: 12, glyph: "follow", label: qsTr("Follow"), key: "" },
-                { view: 13, glyph: "headphones", label: qsTr("Spotify"), key: "" },
-                { view: 14, glyph: "phone", label: qsTr("Phone remote"), key: "" }
+                { view: 7, glyph: "doctor", label: qsTr("Library Doctor"), key: "7" }
             ]
             delegate: AbstractButton {
                 id: item
@@ -170,6 +164,71 @@ Rectangle {
                         visible: item.modelData.key.length > 0
                         opacity: item.hovered ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: Style.quick; easing.type: Easing.OutCubic } }
+                    }
+                }
+            }
+        }
+
+        // ---- music from elsewhere: two to a row, so the playlists keep room ----
+        Text {
+            textFormat: Text.PlainText
+            Layout.fillWidth: true
+            Layout.topMargin: 12
+            Layout.leftMargin: 4
+            text: qsTr("Listen")
+            color: Style.faint
+            font.pixelSize: Style.fontSmall
+            font.family: Style.mono
+            font.capitalization: Font.AllUppercase
+            font.letterSpacing: 1
+        }
+        GridLayout {
+            Layout.fillWidth: true
+            columns: 2
+            rowSpacing: 2
+            columnSpacing: 4
+            Repeater {
+                model: [
+                    { view: 9, glyph: "radio", label: qsTr("Radio") },
+                    { view: 10, glyph: "podcast", label: qsTr("Podcasts") },
+                    { view: 11, glyph: "server", label: qsTr("Servers") },
+                    { view: 12, glyph: "follow", label: qsTr("Follow") },
+                    { view: 13, glyph: "headphones", label: qsTr("Spotify") },
+                    { view: 14, glyph: "phone", label: qsTr("Phone") }
+                ]
+                delegate: AbstractButton {
+                    id: source
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    implicitHeight: 34
+                    hoverEnabled: true
+                    focusPolicy: Qt.NoFocus
+                    readonly property bool selected: root.view === modelData.view
+                    Accessible.name: modelData.label
+                    onClicked: root.picked(modelData.view)
+                    background: Rectangle {
+                        radius: Style.small
+                        color: source.selected ? Style.raised : source.hovered ? Style.hover : "transparent"
+                        Behavior on color { ColorAnimation { duration: Style.quick; easing.type: Easing.OutCubic } }
+                    }
+                    contentItem: RowLayout {
+                        spacing: 8
+                        Glyph {
+                            Layout.leftMargin: 8
+                            name: source.modelData.glyph
+                            color: source.selected ? Style.accentText : Style.muted
+                            width: 18
+                            height: 18
+                        }
+                        Text {
+                            textFormat: Text.PlainText
+                            Layout.fillWidth: true
+                            text: source.modelData.label
+                            color: source.selected ? Style.text : Style.muted
+                            font.pixelSize: Style.fontSmall + 1
+                            elide: Text.ElideRight
+                        }
                     }
                 }
             }

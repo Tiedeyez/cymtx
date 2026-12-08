@@ -27,6 +27,8 @@ Rectangle {
     property string note: ""
     signal pickFolder()
     signal finished()
+    // No music here: radio, podcasts, a server or another app instead.
+    signal listenElsewhere()
 
     // Solid: nothing of the window behind shows through or takes a click.
     color: Style.window
@@ -535,6 +537,16 @@ Rectangle {
                     Accessible.name: root.firstRun ? qsTr("Skip the setup and look around") : qsTr("Close the setup")
                     onClicked: root.finished()
                 }
+            }
+            Button {
+                Layout.alignment: Qt.AlignHCenter
+                Layout.topMargin: 10
+                visible: root.firstRun && root.step < 2
+                flat: true
+                focusPolicy: Qt.NoFocus
+                Material.foreground: Style.accentText
+                text: qsTr("No music on this computer? Listen to radio, podcasts, your server or Spotify")
+                onClicked: root.listenElsewhere()
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter

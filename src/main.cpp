@@ -160,7 +160,12 @@ int main(int argc, char *argv[]) {
         lyrics.load(player.shownPath(), player.shownTitle(), player.shownArtist(), player.shownAlbum(), player.shownDuration());
     };
     QObject::connect(&player, &Player::currentChanged, &lyrics, loadLyrics);
-    QObject::connect(&player, &Player::positionChanged, &lyrics, [&] { lyrics.follow(player.shownPosition()); });
+    // A station's clock starts when you tune in, not when the song did, so
+    // its lyrics are shown without following along.
+    QObject::connect(&player, &Player::positionChanged, &lyrics, [&] {
+        if (!player.live())
+            lyrics.follow(player.shownPosition());
+    });
     QObject::connect(&player, &Player::seeked, &lyrics, [&](double seconds) { lyrics.follow(seconds); });
 
     // Two launched at the same moment: the one that lost the race hands over

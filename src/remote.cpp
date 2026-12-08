@@ -1,4 +1,5 @@
 #include "remote.h"
+#include "sources.h"
 #include "safety.h"
 
 #include <QCoreApplication>
@@ -385,7 +386,8 @@ QJsonObject Remote::handle(const QJsonObject &request) {
         QJsonArray items;
         const QStringList &queue = m_player->queuePaths();
         for (int i = 0; i < queue.size(); ++i) {
-            const Track *t = m_player->library()->track(queue[i]);
+            const Track described = Sources::isRemote(queue[i]) ? m_player->library()->describe(queue[i]) : Track{};
+            const Track *t = described.path.isEmpty() ? m_player->library()->track(queue[i]) : &described;
             items.append(QJsonObject{{"index", i},
                                      {"path", queue[i]},
                                      {"title", t ? t->title : Library::titleFromFileName(queue[i])},

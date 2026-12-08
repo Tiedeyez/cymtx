@@ -813,6 +813,7 @@ ApplicationWindow {
             Component.onCompleted: if (open) { wasOpen = true; begin() }
             onPickFolder: folderPicker.open()
             onFinished: win.closeSetup()
+            onListenElsewhere: { win.closeSetup(); win.show(9) }
         }
 
         HelpOverlay {
