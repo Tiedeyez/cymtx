@@ -136,6 +136,13 @@ Spotify (needs Premium; Soloist, Spotify's own player, plays it):
                                account, sign in to browse, start it
   spotify playlists | play <playlist number> | forget
 
+Phone remote (loopback; on your tailnet only when shared):
+  phone [status]               Whether it is on, and its links
+  phone on | off               Serve it on this computer
+  phone share | unshare        Put it on your tailnet (tailscale serve
+                               /cymtx, never Funnel), or take it off
+  phone rotate                 A new secret link; old ones stop working
+
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
   analyze <file> [--json]      Tempo, loudness and silent edges of a track
@@ -899,7 +906,7 @@ bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "spotify", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "spotify", "phone", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 

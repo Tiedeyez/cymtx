@@ -712,6 +712,7 @@ ApplicationWindow {
                         onOpenNowPlaying: win.nowPlaying = true
                     }
                     SpotifyPage { focus: win.view === 13 }
+                    PhonePage { focus: win.view === 14 }
                 }
             }
 

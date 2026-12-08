@@ -38,6 +38,7 @@
 #include "capture.h"
 #include "spotify.h"
 #include "websocket.h"
+#include "phoneremote.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -4519,6 +4520,75 @@ private slots:
         player.playPaths({song});
         QVERIFY(!player.following());
         QTRY_VERIFY_WITH_TIMEOUT(commands.contains("{\"command\":\"pause\",\"type\":\"command\"}"), 5000);
+    }
+
+    void phoneRemoteNeedsTheTokenAndTheOwner() {
+        QString rest;
+        QCOMPARE(PhoneRemote::splitPath("/abc/api/status", rest), QString("abc"));
+        QCOMPARE(rest, QString("api/status"));
+        QCOMPARE(PhoneRemote::splitPath("/cymtx/abc/", rest), QString("abc"));
+        QCOMPARE(rest, QString());
+        QTemporaryDir config, state, cache, music;
+        const QString song = music.filePath("Some Song.wav");
+        writeWav(song, std::vector<float>(48000, 0.1f));
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        player.playPaths({song});
+        player.pause();
+        PhoneRemote phone(&player, config.path());
+        phone.setEnabled(true);
+        QVERIFY(phone.port() > 0);
+        phone.setOwner("me@example.com");
+        const QString base = QString("http://127.0.0.1:%1/").arg(phone.port());
+        auto get = [&](const QString &path, const Net::Headers &headers = {}) {
+            Net::Request r;
+            r.url = QUrl(base + path);
+            r.headers = headers;
+            r.timeoutMs = 5000;
+            return Net::fetchBlocking(r);
+        };
+        QCOMPARE(get("wrong/").status, 404);
+        QCOMPARE(get("").status, 404);
+        const Net::Reply page = get(phone.token() + "/");
+        QCOMPARE(page.status, 200);
+        QVERIFY(page.body.contains("<script src=\"app.js\">"));
+        // On the tailnet: only the owner.
+        QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "someone@else.com"}}).status, 403);
+        QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "me@example.com"}}).status, 200);
+        QCOMPARE(get("cymtx/" + phone.token() + "/app.js").status, 200);
+        const Net::Reply status = get(phone.token() + "/api/status");
+        QCOMPARE(status.status, 200);
+        const QJsonObject s = QJsonDocument::fromJson(status.body).object().value("status").toObject();
+        QCOMPARE(s.value("title").toString(), QString("Some Song"));
+        QVERIFY(!status.body.contains(music.path().toUtf8()));  // no file paths leave
+        // Controls.
+        Net::Request toggle;
+        toggle.url = QUrl(base + phone.token() + "/api/toggle");
+        toggle.method = "POST";
+        toggle.body = "{}";
+        toggle.contentType = "application/json";
+        QCOMPARE(Net::fetchBlocking(toggle).status, 200);
+        QVERIFY(player.playing());
+        Net::Request volume = toggle;
+        volume.url = QUrl(base + phone.token() + "/api/volume");
+        volume.body = "{\"value\":250}";
+        QCOMPARE(Net::fetchBlocking(volume).status, 200);
+        QCOMPARE(player.volume(), 1.0);  // clamped
+        Net::Request huge = toggle;
+        huge.body = QByteArray(10000, 'x');
+        QCOMPARE(Net::fetchBlocking(huge).status, 413);
+        Net::Request bogus = toggle;
+        bogus.url = QUrl(base + phone.token() + "/api/format-disk");
+        QCOMPARE(Net::fetchBlocking(bogus).status, 400);
+        // A new link: the old one stops working; the file stays private.
+        const QString old = phone.token();
+        phone.rotate();
+        QCOMPARE(get(old + "/").status, 404);
+        QCOMPARE(QFileInfo(config.filePath("phone.json")).permissions() & (QFile::ReadGroup | QFile::ReadOther),
+                 QFileDevice::Permissions());
     }
 
 };
