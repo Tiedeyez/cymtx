@@ -4591,6 +4591,24 @@ private slots:
                  QFileDevice::Permissions());
     }
 
+    void flowtunesTunesHaveAnArtist() {
+        QTemporaryDir music;
+        QDir().mkpath(music.filePath("Lo-fi"));
+        const QString tune = music.filePath("Lo-fi/20261207-180412-92bpm-Am-instrumental.mp3");
+        QProcess ffmpeg;
+        ffmpeg.start(Safety::systemTool("ffmpeg"), {"-v", "error", "-f", "lavfi", "-i", "sine=d=1", "-metadata",
+                                                    "title=Dusty Notebook", tune});
+        QVERIFY(ffmpeg.waitForFinished(30000));
+        const Track t = Library::readTrack(tune);
+        QCOMPARE(t.title, QString("Dusty Notebook"));
+        QCOMPARE(t.artist, QString("Flowtunes"));
+        QCOMPARE(t.genre, QString("Lo-fi"));
+        // Any other untagged file stays as it was.
+        const QString other = music.filePath("Lo-fi/my-song.mp3");
+        QFile::copy(tune, other);
+        QVERIFY(Library::readTrack(other).artist.isEmpty());
+    }
+
 };
 
 QTEST_MAIN(CymtXTests)

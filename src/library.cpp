@@ -584,6 +584,22 @@ QString Library::capitalised(const QString &name) {
     return words.join(' ');
 }
 
+namespace {
+// Tunes Omarchy's Flowtunes made (~/Music/<genre>/20261207-180412-92bpm-Am.mp3)
+// carry a title but no artist: shown as Flowtunes, in their genre. Only how
+// they are shown; the files are left as they are.
+void labelFlowtune(Track &t) {
+    static const QRegularExpression flowtune(
+        QStringLiteral("^\\d{8}-\\d{6}(?:-\\d+bpm)?-[A-G][A-Za-z0-9#-]*?(?:-instrumental)?(?:_\\d+)?\\.mp3$"));
+    const QFileInfo info(t.path);
+    if (t.artist.isEmpty() && flowtune.match(info.fileName()).hasMatch()) {
+        t.artist = QStringLiteral("Flowtunes");
+        if (t.genre.isEmpty())
+            t.genre = info.dir().dirName();
+    }
+}
+} // namespace
+
 Track Library::readTrack(const QString &path) {
     Track t;
     t.path = path;
@@ -609,6 +625,7 @@ Track Library::readTrack(const QString &path) {
             t.duration = audio->lengthInMilliseconds() / 1000.0;
         t.embeddedArt = file.complexPropertyKeys().contains("PICTURE");
     }
+    labelFlowtune(t);
     if (t.title.isEmpty())
         t.title = titleFromFileName(path);
     if (t.number == 0)
@@ -762,8 +779,10 @@ void Library::loadCache() {
     std::vector<Track> tracks;
     const QJsonArray array = root.value("tracks").toArray();
     tracks.reserve(size_t(array.size()));
-    for (const auto &value : array)
+    for (const auto &value : array) {
         tracks.push_back(fromJson(value.toArray()));
+        labelFlowtune(tracks.back());  // cached before CymtX knew them
+    }
     adopt(std::move(tracks));
 }
 
