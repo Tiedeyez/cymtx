@@ -1,5 +1,6 @@
 #include "cli.h"
 #include "radio.h"
+#include "podcasts.h"
 #include <QEventLoop>
 #include <QTimer>
 
@@ -95,6 +96,15 @@ Internet radio (radio-browser.info):
   radio tune <words>           Play the best match
   radio play|queue|fav <uuid>  A station from a search, favourites or recent
   radio favourites | recent    Your stations
+
+Podcasts:
+  podcast search <words>       Find shows (needs no running CymtX)
+  podcast subscribe <feed>     Follow a show by its feed address
+  podcast shows                Your shows, with how many are new
+  podcast episodes <show>      A show's episodes (by number or name)
+  podcast play <show> [N]      Play episode N, or the newest not yet heard;
+                               an episode carries on where you left it
+  podcast unsubscribe <show> | refresh
 
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
@@ -726,11 +736,51 @@ int radioCommand(QStringList args, bool json) {
     return remote("radio", QStringList{sub} + args, json);
 }
 
+
+// `cymtx podcast search` asks Apple's directory from here; the rest goes to
+// the running CymtX.
+int podcastCommand(QStringList args, bool json) {
+    const QString sub = args.value(0);
+    if (sub == "search") {
+        const QString words = args.mid(1).join(' ');
+        if (words.trimmed().isEmpty())
+            return fail("search needs words, like: cymtx podcast search history", json);
+        Podcasts podcasts(nullptr, nullptr);
+        QEventLoop loop;
+        QObject::connect(&podcasts, &Podcasts::busyChanged, &loop, [&] {
+            if (!podcasts.busy())
+                loop.quit();
+        });
+        QTimer::singleShot(25000, &loop, &QEventLoop::quit);
+        podcasts.search(words);
+        if (podcasts.busy())
+            loop.exec();
+        if (!podcasts.error().isEmpty())
+            return fail(podcasts.error(), json);
+        if (json) {
+            out() << QJsonDocument(QJsonObject{{"ok", true}, {"results", QJsonArray::fromVariantList(podcasts.results())}})
+                         .toJson(QJsonDocument::Compact) << "\n";
+            return 0;
+        }
+        for (const QVariant &v : podcasts.results()) {
+            const QVariantMap r = v.toMap();
+            out() << r.value("title").toString() << " - " << r.value("author").toString() << "  ("
+                  << r.value("count").toInt() << " episodes)\n    " << r.value("feed").toString() << "\n";
+        }
+        if (podcasts.results().isEmpty())
+            out() << "Nothing matched.\n";
+        else
+            out() << "\nSubscribe with: cymtx podcast subscribe <feed address>\n";
+        return 0;
+    }
+    return remote("podcast", args, json);
+}
+
 bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 
@@ -757,6 +807,8 @@ int run(const QStringList &arguments) {
         return skill(args);
     if (command == "radio")
         return radioCommand(args, json);
+    if (command == "podcast")
+        return podcastCommand(args, json);
     if (command == "prev")
         command = "previous";
     static const QStringList needArgument{"seek", "volume", "add", "playnext", "blend", "drift", "shuffle",

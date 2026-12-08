@@ -27,10 +27,12 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QTimeZone>
 #include <mutex>
 #include "relay.h"
 #include "sources.h"
 #include "radio.h"
+#include "podcasts.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -131,6 +133,7 @@ class TestHttpServer {
 public:
     QByteArray body;
     QHash<QString, QByteArray> files;  // more paths, served as-is
+    QHash<QString, QString> redirects; // path -> Location (a 302)
     QByteArray requiredHeader;  // "name: value" the request must carry
     int icyInterval = 0;
     QByteArray icyTitle;
@@ -213,6 +216,12 @@ private:
                 return;
             }
             const QString path = QString::fromLatin1(lines.value(0).split(' ').value(1));
+            if (redirects.contains(path)) {
+                s->write("HTTP/1.1 302 Found\r\nLocation: " + redirects.value(path).toLatin1() +
+                         "\r\nContent-Type: text/html\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+                s->disconnectFromHost();
+                return;
+            }
             if (files.contains(path)) {
                 const QByteArray file = files.value(path);
                 const QByteArray type = path.endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
@@ -4010,6 +4019,127 @@ private slots:
         QVERIFY(mono[at] > 0.05f);
         QCOMPARE(mono[at], mono[at + 1]);
         QVERIFY(std::abs(mono[at] - stereo[at] / 2) < 0.01f);
+    }
+
+    void podcastFeedsAreReadSafely() {
+        const QByteArray feed =
+            "<?xml version=\"1.0\"?>\n"
+            "<rss version=\"2.0\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\" xmlns:content=\"http://purl.org/rss/1.0/modules/content/\">\n"
+            "<channel>\n"
+            "  <title>Test &amp; Show</title>\n"
+            "  <itunes:author>A. Host</itunes:author>\n"
+            "  <itunes:image href=\"https://img.example/show.jpg\"/>\n"
+            "  <description><![CDATA[<p>About <b>the</b> show</p>]]></description>\n"
+            "  <item>\n"
+            "    <title>Older</title><guid>ep-1</guid>\n"
+            "    <enclosure url=\"https://cdn.example/1.mp3\" type=\"audio/mpeg\" length=\"1\"/>\n"
+            "    <pubDate>Mon, 01 Jan 2024 10:00:00 +0000</pubDate><itunes:duration>1:02:03</itunes:duration>\n"
+            "  </item>\n"
+            "  <item>\n"
+            "    <title>Newer</title><guid>ep-2</guid>\n"
+            "    <enclosure url=\"https://cdn.example/2.mp3\" type=\"audio/mpeg\" length=\"1\"/>\n"
+            "    <pubDate>Tue, 02 Jan 2024 10:00:00 +0000</pubDate><itunes:duration>754</itunes:duration>\n"
+            "    <content:encoded><![CDATA[Hello&nbsp;<a href=\"x\">world</a> &#x263A;<br/>second line<script>alert(1)</script>]]></content:encoded>\n"
+            "  </item>\n"
+            "  <item><title>Video only</title><guid>ep-3</guid><enclosure url=\"https://cdn.example/3.mp4\" type=\"video/mp4\"/></item>\n"
+            "  <item><title>Local</title><guid>ep-4</guid><enclosure url=\"file:///etc/passwd\" type=\"audio/mpeg\"/></item>\n"
+            "  <item><title>Newer again</title><guid>ep-2</guid><enclosure url=\"https://cdn.example/2b.mp3\" type=\"audio/mpeg\"/></item>\n"
+            "</channel></rss>\n";
+        Podcasts::Show show;
+        QVERIFY(Podcasts::parseFeed(feed, QUrl("https://feeds.example/show.xml"), show));
+        QCOMPARE(show.title, QString("Test & Show"));
+        QCOMPARE(show.author, QString("A. Host"));
+        QCOMPARE(show.image, QString("https://img.example/show.jpg"));
+        QCOMPARE(show.summary, QString("About the show"));
+        QCOMPARE(int(show.episodes.size()), 2);  // no video, no file:, no repeat
+        QCOMPARE(show.episodes[0].title, QString("Newer"));
+        QCOMPARE(show.episodes[0].duration, 754.0);
+        QCOMPARE(show.episodes[1].duration, 3723.0);
+        QVERIFY(show.episodes[0].summary.startsWith(QString::fromUtf8("Hello world ☺\n\nsecond line")));
+        QVERIFY(show.episodes[0].key.startsWith("pod:" + show.id + ":"));
+        QVERIFY(Sources::isRemote(show.episodes[0].key));
+        QCOMPARE(Podcasts::parseDuration("62:03"), 3723.0);
+        QCOMPARE(Podcasts::parseDate("Fri, 31 Jul 2026 10:02:23 PST"),
+                 QDateTime(QDate(2026, 7, 31), QTime(18, 2, 23), QTimeZone::UTC).toSecsSinceEpoch());
+        QCOMPARE(Podcasts::parseDate("Tue, 02 Jan 2024 10:00:00 GMT"),
+                 QDateTime(QDate(2024, 1, 2), QTime(10, 0), QTimeZone::UTC).toSecsSinceEpoch());
+        QCOMPARE(Podcasts::parseDate("someday"), qint64(0));
+        QCOMPARE(Podcasts::parseDuration("nonsense"), 0.0);
+        QCOMPARE(Podcasts::parseDuration("1:2:3:4"), 0.0);
+        // Not RSS, or an entity bomb: refused, not hung.
+        QVERIFY(!Podcasts::parseFeed("<html><body>hi</body></html>", QUrl("https://x.example/"), show));
+        QByteArray bomb = "<?xml version=\"1.0\"?><!DOCTYPE r [<!ENTITY a \"aaaaaaaaaa\">";
+        for (int i = 1; i < 12; ++i)
+            bomb += "<!ENTITY " + QByteArray(1, char('a' + i)) + " \"&" + QByteArray(1, char('a' + i - 1)) + ";&" +
+                    QByteArray(1, char('a' + i - 1)) + ";&" + QByteArray(1, char('a' + i - 1)) + ";\">";
+        bomb += "]><rss><channel><title>&l;</title></channel></rss>";
+        QElapsedTimer t;
+        t.start();
+        Podcasts::parseFeed(bomb, QUrl("https://x.example/"), show);
+        QVERIFY(t.elapsed() < 5000);
+        QVERIFY(show.title.size() <= 300);
+    }
+
+    void podcastsSubscribePlayAndResume() {
+        QTemporaryDir dir, state, cache, music;
+        const QString wav = dir.filePath("ep.wav");
+        writeWav(wav, std::vector<float>(48000 * 60, 0.2f));
+        QFile f(wav);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        TestHttpServer server;
+        server.body = f.readAll();
+        server.files.insert("/feed.xml", "<rss><channel><title>Local Show</title><item><title>Episode One</title>"
+                                         "<guid>one</guid><enclosure url=\"" + server.url("/track/ep").toLatin1() +
+                                         "\" type=\"audio/wav\"/><itunes:duration xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\">60</itunes:duration>"
+                                         "</item></channel></rss>");
+        // Trackers chain redirects before the audio, as real feeds do.
+        server.redirects.insert("/track/ep", server.url("/cdn/ep"));
+        server.redirects.insert("/cdn/ep", server.url("/ep.wav"));
+        // Sources before the library and player, as in main().
+        Sources sources(state.path());
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        QString key;
+        {
+            Podcasts podcasts(&sources, &player, state.path());
+            QSignalSpy changed(&podcasts, &Podcasts::showsChanged);
+            podcasts.subscribe(server.url("/feed.xml"));
+            QTRY_VERIFY_WITH_TIMEOUT(changed.count() > 0, 10000);
+            QCOMPARE(podcasts.shows().size(), 1);
+            const QVariantList episodes = podcasts.episodes(podcasts.shows().first().toMap().value("id").toString());
+            QCOMPARE(episodes.size(), 1);
+            key = episodes.first().toMap().value("key").toString();
+            QCOMPARE(library.describe(key).title, QString("Episode One"));
+            QCOMPARE(library.describe(key).album, QString("Local Show"));
+            podcasts.play(key);
+            QCOMPARE(player.currentPath(), key);
+            // No sound card in a test: play the engine by hand, faster than
+            // real time, to twenty seconds in.
+            std::vector<float> block(4800 * 2);
+            QElapsedTimer t;
+            t.start();
+            while (player.position() < 20 && t.elapsed() < 20000) {
+                player.engine().render(block.data(), 4800);
+                QTest::qWait(5);
+            }
+            QVERIFY2(player.position() >= 20, qPrintable(QString::number(player.position())));
+            const QJsonObject reply = podcasts.command({"shows"});
+            QVERIFY(reply.value("ok").toBool());
+            QVERIFY(reply.value("lines").toArray().first().toString().contains("Local Show"));
+        }
+        // After a restart the show, the episode and where it was are back.
+        Podcasts again(&sources, &player, state.path());
+        QCOMPARE(again.shows().size(), 1);
+        again.play(key);
+        QVERIFY2(player.position() > 14 && player.position() < 25, qPrintable(QString::number(player.position())));
+        QVERIFY(again.episodes(again.shows().first().toMap().value("id").toString()).first().toMap().value("progress").toDouble() > 0.2);
+        StreamSpec spec;
+        QString error;
+        QVERIFY2(sources.open(key, spec, error), qPrintable(error));
+        QVERIFY(!spec.live);
     }
 
 };

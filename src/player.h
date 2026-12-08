@@ -208,7 +208,8 @@ public:
     void forgetState() { m_stateFile.clear(); }
 
 public slots:
-    void playPaths(const QStringList &paths, int start = 0);
+    // `at`: seconds into the first track (a half-heard podcast episode).
+    void playPaths(const QStringList &paths, int start = 0, double at = 0);
     void playAlbum(const QString &albumId, int start = 0);
     void enqueue(const QStringList &paths);
     void playNext(const QStringList &paths);

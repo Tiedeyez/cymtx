@@ -51,6 +51,7 @@
         <file alias="QueuePage.qml">QueuePage.qml</file>
         <file alias="MomentsPage.qml">MomentsPage.qml</file>
         <file alias="RadioPage.qml">RadioPage.qml</file>
+        <file alias="PodcastsPage.qml">PodcastsPage.qml</file>
         <file alias="SourceRow.qml">SourceRow.qml</file>
         <file alias="EqPanel.qml">EqPanel.qml</file>
         <file alias="HelpOverlay.qml">HelpOverlay.qml</file>

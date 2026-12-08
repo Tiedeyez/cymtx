@@ -150,6 +150,7 @@ ApplicationWindow {
     Shortcut { sequence: "7"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(7) }
     Shortcut { sequence: "8"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.showPlaylists() }
     Shortcut { sequence: "9"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(9) }
+    Shortcut { sequence: "0"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(10) }
     Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; enabled: !win.typing && !namePrompt.visible && !win.welcoming; onActivated: win.newPlaylist([]) }
     Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.nowPlaying = !win.nowPlaying }
     // L opens the lyrics, in Now Playing; again hides them.
@@ -704,6 +705,7 @@ ApplicationWindow {
                         onOpenAlbum: id => win.openAlbum(id)
                     }
                     RadioPage { focus: win.view === 9 }
+                    PodcastsPage { focus: win.view === 10 }
                 }
             }
 

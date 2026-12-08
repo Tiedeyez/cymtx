@@ -984,7 +984,7 @@ void Player::tick() {
 
 // ---- actions ----
 
-void Player::playPaths(const QStringList &paths, int start) {
+void Player::playPaths(const QStringList &paths, int start, double at) {
     const QStringList files = Library::expand(paths);
     if (files.isEmpty())
         return;
@@ -1005,7 +1005,7 @@ void Player::playPaths(const QStringList &paths, int start) {
     }
     m_index = -1;
     m_queueModel.reset();
-    startTrack(start, 0, true);
+    startTrack(start, std::max(0.0, at), true);
     emit undoChanged();
 }
 

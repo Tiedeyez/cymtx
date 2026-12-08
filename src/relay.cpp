@@ -202,8 +202,12 @@ void RelayServer::serve(QTcpSocket *socket) {
             QNetworkReply *reply = session->reply;
             if (session->answered || !session->client)
                 return;
-            session->answered = true;
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            // Qt reports each redirect on the way (podcast trackers chain
+            // two or three); only the last answer counts.
+            if (status >= 300 && status < 400 && !reply->isFinished())
+                return;
+            session->answered = true;
             if (status < 200 || status >= 300) {
                 refuse(session->client, status == 416 ? 416 : status == 404 ? 404 : 502);
                 reply->abort();

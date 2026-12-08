@@ -29,6 +29,7 @@
 #include "player.h"
 #include "sources.h"
 #include "radio.h"
+#include "podcasts.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -120,9 +121,12 @@ int main(int argc, char *argv[]) {
     // Lyrics follow the song: a new song looks them up, every position
     // update moves the line being sung.
     Radio radio(&sources, &player);
+    Podcasts podcasts(&sources, &player);
+    QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;
     remote.setLyrics(&lyrics);
     remote.addCommand("radio", [&radio](const QStringList &args) { return radio.command(args); });
+    remote.addCommand("podcast", [&podcasts](const QStringList &args) { return podcasts.command(args); });
     auto loadLyrics = [&] {
         lyrics.load(player.currentPath(), player.title(), player.artist(), player.album(), player.duration());
     };
@@ -200,6 +204,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("library", &library);
     context->setContextProperty("player", &player);
     context->setContextProperty("radio", &radio);
+    context->setContextProperty("podcasts", &podcasts);
     context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);
