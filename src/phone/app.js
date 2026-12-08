@@ -320,7 +320,24 @@ const VIEWS = {
       poll();
     };
     const body = h("div", {});
-    wrap.append(search, body);
+    const trip = h("div", { class: "trip" });
+    wrap.append(trip, search, body);
+    function drawTrip(r) {
+      const minutes = h("select", { "aria-label": "How long each stop lasts" },
+        ...[[5, "5 min a stop"], [10, "10 min a stop"], [20, "20 min a stop"], [30, "30 min a stop"], [0, "Until I skip"]]
+          .map(([v, label]) => h("option", { value: String(v), selected: v === r.minutes, text: label })));
+      minutes.onchange = () => send("radioTravelMinutes", Number(minutes.value));
+      trip.replaceChildren(
+        h("div", { class: "tripText" },
+          h("strong", { text: "Around the world" }),
+          h("span", { class: "muted small", text: r.traveling
+            ? (r.place ? `Now in ${r.place}. Next takes you to another country.` : "Picking a country…")
+            : "A well-loved station from a different country at every stop." })),
+        h("div", { class: "tripRow" },
+          h("button", { class: "pill" + (r.traveling ? "" : " primary"), text: r.traveling ? "Stop travelling" : "Travel",
+            onclick: async () => { await send("radioTravel", !r.traveling); setTimeout(poll, 300); } }),
+          minutes));
+    }
     const row = s => h("li", {}, h("button", { class: "row", onclick: async () => (await send("radioPlay", s.uuid)) && toast("Tuning in to " + s.name) },
       h("span", { class: "thumb letter", "aria-hidden": "true", text: s.name.charAt(0).toUpperCase() }),
       h("span", { class: "body" }, h("span", { class: "t", text: s.name }),
@@ -330,6 +347,7 @@ const VIEWS = {
         onclick: async e => { e.stopPropagation(); await send("radioStar", s.uuid); draw(await get("api/radio")); } },
         icon(s.favourite ? "star" : "starOutline"))));
     function draw(r) {
+      drawTrip(r);
       const parts = [];
       if (r.favourites.length) parts.push(h("h2", { class: "section", text: "Favourites" }), h("ol", { class: "list" }, r.favourites.map(row)));
       if (r.recent.length) parts.push(h("h2", { class: "section", text: "Recently played" }), h("ol", { class: "list" }, r.recent.slice(0, 8).map(row)));
@@ -345,7 +363,7 @@ const VIEWS = {
         const r = await get("api/radio");
         if (current().view !== "radio") return;
         draw(r);
-        if (!r.busy) return;
+        if (!r.busy && !(r.traveling && !r.place)) return;
         await new Promise(res => setTimeout(res, 600));
       }
     }
@@ -613,8 +631,9 @@ async function refresh() {
     coverKey = key;
     const src = status.cover ? coverUrl(status.cover) : "";
     for (const img of [$("cover"), $("miniCover")]) {
-      img.onerror = () => img.removeAttribute("src");
-      if (src) img.src = src; else img.removeAttribute("src");
+      // No cover (most radio): CymtX's own mark instead of an empty frame.
+      img.onerror = () => { if (!img.src.endsWith("icon-512.png")) img.src = "icon-512.png"; };
+      img.src = src || "icon-512.png";
     }
     if ("mediaSession" in navigator && "MediaMetadata" in window) {
       navigator.mediaSession.metadata = new MediaMetadata({

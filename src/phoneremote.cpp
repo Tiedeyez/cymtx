@@ -403,7 +403,9 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             };
             return {{"favourites", stations(m_radio->favourites())}, {"recent", stations(m_radio->recent())},
                     {"stations", stations(m_radio->stations())}, {"busy", m_radio->busy()},
-                    {"error", m_radio->error()}, {"query", m_radio->query()}};
+                    {"error", m_radio->error()}, {"query", m_radio->query()},
+                    {"traveling", m_radio->traveling()}, {"place", m_radio->travelPlace()},
+                    {"minutes", m_radio->travelMinutes()}};
         }
         if (rest == "api/podcasts" && m_podcasts) {
             auto pick = [](const QVariantList &list, std::initializer_list<const char *> keys, int cap) {
@@ -535,7 +537,11 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             m_radio->enqueue(s);
         else
             m_radio->toggleFavourite(s);
-    } else if (cmd == "podcastSearch" && m_podcasts)
+    } else if (cmd == "radioTravel" && m_radio && value.isBool())
+        m_radio->travel(value.toBool());
+    else if (cmd == "radioTravelMinutes" && m_radio && value.isDouble())
+        m_radio->setTravelMinutes(value.toInt());
+    else if (cmd == "podcastSearch" && m_podcasts)
         m_podcasts->search(value.toString().left(200));
     else if (cmd == "podcastSubscribe" && m_podcasts) {
         // Only a feed the directory just offered, not any address.

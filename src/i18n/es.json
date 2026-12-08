@@ -740,5 +740,16 @@
   "ffmpeg is missing, so CymtX can't play on the phone.": "Falta ffmpeg, así que CymtX no puede reproducir en el teléfono.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg no se inició, así que CymtX no puede reproducir en el teléfono.",
   "The phone stream's encoder stopped.": "El codificador de la transmisión al teléfono se detuvo.",
-  "From my phone": "Desde mi móvil"
+  "From my phone": "Desde mi móvil",
+  "Stop travelling": "Dejar de viajar",
+  "Travel around the world": "Viajar por el mundo",
+  "Plays a well-loved station from a different country at every stop": "Pone una emisora muy querida de un país distinto en cada parada",
+  "5 minutes a stop": "5 minutos por parada",
+  "10 minutes a stop": "10 minutos por parada",
+  "20 minutes a stop": "20 minutos por parada",
+  "30 minutes a stop": "30 minutos por parada",
+  "Until I skip": "Hasta que salte",
+  "How long each stop lasts": "Cuánto dura cada parada",
+  "Now in %1. Next skips to another country.": "Ahora en %1. Siguiente te lleva a otro país.",
+  "Picking a country…": "Eligiendo un país…"
 }

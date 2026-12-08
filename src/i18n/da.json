@@ -740,5 +740,16 @@
   "ffmpeg is missing, so CymtX can't play on the phone.": "ffmpeg mangler, så CymtX kan ikke spille på telefonen.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg startede ikke, så CymtX kan ikke spille på telefonen.",
   "The phone stream's encoder stopped.": "Telefonstreamens koder stoppede.",
-  "From my phone": "Fra min telefon"
+  "From my phone": "Fra min telefon",
+  "Stop travelling": "Stop rejsen",
+  "Travel around the world": "Rejs jorden rundt",
+  "Plays a well-loved station from a different country at every stop": "Spiller en vellidt station fra et nyt land ved hvert stop",
+  "5 minutes a stop": "5 minutter pr. stop",
+  "10 minutes a stop": "10 minutter pr. stop",
+  "20 minutes a stop": "20 minutter pr. stop",
+  "30 minutes a stop": "30 minutter pr. stop",
+  "Until I skip": "Indtil jeg springer over",
+  "How long each stop lasts": "Hvor længe hvert stop varer",
+  "Now in %1. Next skips to another country.": "Nu i %1. Næste tager dig til et andet land.",
+  "Picking a country…": "Vælger et land…"
 }

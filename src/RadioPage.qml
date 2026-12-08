@@ -57,6 +57,41 @@ FocusScope {
             font.pixelSize: Style.fontSmall
             wrapMode: Text.Wrap
         }
+        // Around the world: a station from a different country every stop.
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: 24
+            Layout.rightMargin: 24
+            Layout.bottomMargin: 12
+            spacing: 12
+            AccentButton {
+                text: radio.traveling ? qsTr("Stop travelling") : qsTr("Travel around the world")
+                Accessible.description: qsTr("Plays a well-loved station from a different country at every stop")
+                onClicked: radio.travel(!radio.traveling)
+            }
+            ComboBox {
+                id: stopBox
+                Layout.preferredWidth: 200
+                readonly property var minutes: [5, 10, 20, 30, 0]
+                model: [qsTr("5 minutes a stop"), qsTr("10 minutes a stop"), qsTr("20 minutes a stop"),
+                        qsTr("30 minutes a stop"), qsTr("Until I skip")]
+                currentIndex: Math.max(0, minutes.indexOf(radio.travelMinutes))
+                onActivated: i => radio.travelMinutes = minutes[i]
+                focusPolicy: Qt.NoFocus
+                Material.roundedScale: Style.radius
+                Accessible.name: qsTr("How long each stop lasts")
+            }
+            Text {
+                textFormat: Text.PlainText
+                Layout.fillWidth: true
+                text: radio.traveling ? (radio.travelPlace.length ? qsTr("Now in %1. Next skips to another country.").arg(radio.travelPlace)
+                                                                  : qsTr("Picking a country…"))
+                                      : ""
+                color: Style.text
+                font.pixelSize: Style.fontBody
+                elide: Text.ElideRight
+            }
+        }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: 24

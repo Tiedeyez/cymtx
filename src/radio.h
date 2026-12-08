@@ -29,6 +29,13 @@ class Radio : public QObject {
     Q_PROPERTY(bool busy READ busy NOTIFY busyChanged)
     Q_PROPERTY(QString error READ error NOTIFY busyChanged)
     Q_PROPERTY(QString query READ query NOTIFY stationsChanged)
+    // Around the world: a well-loved station from a different country at
+    // every stop, `travelMinutes` per stop (0: until you skip). It plays
+    // through the queue (the next stop waits right after this one), so Next
+    // anywhere (the window, the phone, media keys) moves on to a new country.
+    Q_PROPERTY(bool traveling READ traveling NOTIFY travelChanged)
+    Q_PROPERTY(QString travelPlace READ travelPlace NOTIFY travelChanged)
+    Q_PROPERTY(int travelMinutes READ travelMinutes WRITE setTravelMinutes NOTIFY travelChanged)
 
 public:
     Radio(Sources *sources, Player *player, const QString &stateDirectory = {}, QObject *parent = nullptr);
@@ -42,6 +49,15 @@ public:
     bool busy() const { return m_busy; }
     QString error() const { return m_error; }
     QString query() const { return m_query; }
+    bool traveling() const { return m_traveling; }
+    // The country of the stop playing now ("Brazil"), empty when not travelling.
+    QString travelPlace() const;
+    int travelMinutes() const { return m_travelMinutes; }
+    void setTravelMinutes(int minutes);
+    // Countries recently visited, newest first (two-letter codes).
+    QStringList visited() const { return m_visited; }
+    // A country is skipped while it is among the last this many stops.
+    static constexpr int TravelMemory = 15;
 
     // A station as the directory describes it, cleaned up: uuid, name, url,
     // favicon, tags, country, countrycode, codec, bitrate. Empty if the
@@ -75,6 +91,7 @@ public slots:
     // The cover id of a station's logo (fetched through net.h, not by QML).
     QString cover(const QVariantMap &station);
     void forgetRecent();
+    void travel(bool on);
 
 signals:
     void stationsChanged();
@@ -82,8 +99,14 @@ signals:
     void recentChanged();
     void filtersChanged();
     void busyChanged();
+    void travelChanged();
 
 private:
+    // Finds the next stop: a random country not visited lately, then one of
+    // its 40 most-voted working stations.
+    void nextStop(std::function<void(const QVariantMap &)> done, int tries = 0);
+    void prepareNextStop();
+    void arrived();
     void request(const QString &path, std::function<void(const QJsonDocument &)> done, bool search);
     void discover(std::function<void()> then);
     void know(const QVariantMap &station);
@@ -107,4 +130,11 @@ private:
     QString m_error, m_query;
     int m_generation = 0;
     QTimer m_saveTimer;
+    bool m_traveling = false;
+    int m_travelMinutes = 10;
+    QVariantList m_world;      // {code, name}: countries with enough stations
+    QStringList m_visited;     // country codes, newest first
+    QString m_here, m_ahead;   // uuids: the stop playing, the one queued next
+    QString m_settled;         // the stop whose arrival was handled
+    QTimer m_stopTimer;
 };

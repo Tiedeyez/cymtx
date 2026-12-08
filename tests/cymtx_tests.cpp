@@ -3952,6 +3952,65 @@ private slots:
         QVERIFY(again.live(Radio::uri(first.value("uuid").toString())));
     }
 
+    void radioTravelsAroundTheWorld() {
+        QTemporaryDir state, cache, music;
+        TestHttpServer server;
+        auto station = [&](const char *uuid, const char *name, const char *country, const char *code) {
+            return QByteArray("{\"stationuuid\":\"") + uuid + "\",\"name\":\"" + name + "\",\"url_resolved\":\"" +
+                   server.url("/live").toLatin1() + "\",\"country\":\"" + country + "\",\"countrycode\":\"" + code +
+                   "\",\"codec\":\"MP3\",\"bitrate\":128}";
+        };
+        server.files["/json/countries"] =
+            "[{\"name\":\"Brazil\",\"iso_3166_1\":\"BR\",\"stationcount\":50},"
+            "{\"name\":\"Japan\",\"iso_3166_1\":\"JP\",\"stationcount\":40},"
+            "{\"name\":\"Tiny\",\"iso_3166_1\":\"TN\",\"stationcount\":2}]";
+        server.files["/json/stations/bycountrycodeexact/BR"] =
+            "[" + station("bbbbbbbb-0000-0000-0000-000000000001", "Rio FM", "Brazil", "BR") + "]";
+        server.files["/json/stations/bycountrycodeexact/JP"] =
+            "[" + station("cccccccc-0000-0000-0000-000000000002", "Tokyo FM", "Japan", "JP") + "]";
+        writeWav(music.filePath("live.wav"), std::vector<float>(48000 * 30, 0.0f));
+        QFile live(music.filePath("live.wav"));
+        QVERIFY(live.open(QIODevice::ReadOnly));
+        server.files["/live"] = live.readAll();
+
+        Sources sources(state.path());
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        Radio radio(&sources, &player, state.path());
+        radio.setEndpoint(server.url(""));
+        radio.setTravelMinutes(0);
+        radio.travel(true);
+        QVERIFY(radio.traveling());
+        // The first stop plays and the next one waits right after it.
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().size(), 2, 10000);
+        const QString first = player.queuePaths()[0], second = player.queuePaths()[1];
+        QCOMPARE(player.queuePaths().value(player.currentIndex()), first);
+        QVERIFY(first != second);  // two countries, never the same one twice running
+        const QString place = radio.travelPlace();
+        QVERIFY(place == "Brazil" || place == "Japan");
+        {
+            std::lock_guard g(server.lock);
+            QVERIFY(server.paths.join(' ').contains("order=votes&reverse=true&limit=40"));
+            QVERIFY(!server.paths.join(' ').contains("/TN"));  // too few stations to visit
+        }
+        // Next goes to the waiting country, and another stop is lined up.
+        player.next();
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().value(player.currentIndex()), second, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(radio.travelPlace() != place, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().size(), 3, 10000);
+        QCOMPARE(player.queuePaths().last(), first);  // back to the other country
+        QCOMPARE(radio.visited().size(), 2);
+        // Choosing something else ends the trip.
+        writeWav(music.filePath("song.wav"), std::vector<float>(48000 * 11, 0.0f));
+        player.playPaths({music.filePath("song.wav")});
+        QTRY_VERIFY_WITH_TIMEOUT(!radio.traveling(), 3000);
+        player.pause();
+        QCOMPARE(radio.command({"travel", "20"}).value("minutes").toInt(), 20);
+    }
+
     void speedKeepsSongTime() {
         QTemporaryDir dir;
         const QString wav = dir.filePath("s.wav");

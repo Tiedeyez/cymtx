@@ -226,7 +226,9 @@ and the visuals included) unless it says otherwise. See
 - **Radio** (9). About 50,000 live stations from the community directory at
   radio-browser.info: search by name, genre or country, keep favourites.
   The song a station is playing shows as the title when the station sends
-  it, and a station that drops is dialled again.
+  it, and a station that drops is dialled again. **Travel around the
+  world** hops to a well-loved station in a different country every few
+  minutes, or whenever you press Next.
 - **Podcasts** (0). Find a show in Apple's podcast directory or paste its
   feed address. New episodes arrive by themselves, every episode carries
   on where you left it, and the speed control makes a long one shorter.

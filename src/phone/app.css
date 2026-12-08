@@ -98,6 +98,12 @@ h2.section { font-size: 19px; margin: 22px 0 8px; }
 .hero p { margin: 4px 0 0; color: var(--muted); }
 .buttons { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
 
+/* Radio: around the world */
+.trip { background: var(--raised); border-radius: 12px; padding: 14px; margin: 4px 0 14px; display: grid; gap: 10px; }
+.tripText { display: grid; gap: 2px; }
+.tripRow { display: flex; gap: 10px; align-items: center; }
+.tripRow select { background: var(--raised2); border: 0; border-radius: 10px; padding: 9px 10px; }
+
 /* Settings */
 .group { background: var(--raised); border-radius: 12px; margin: 8px 0 18px; overflow: hidden; }
 .setting { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border-bottom: 1px solid var(--line); min-height: 52px; }
@@ -186,3 +192,5 @@ button.text { color: var(--accent); padding: 8px; }
 }
 
 [hidden] { display: none !important; }
+
+.trip .pill:not(.primary) { background: var(--raised2); }

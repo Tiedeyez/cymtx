@@ -196,6 +196,12 @@ its servers for searches, tags and countries; when a station starts, one
 `GET .../json/url/<station>` (how the directory counts listens); then the
 station's own stream and logo, wherever the directory says they are.
 
+**Around the world** (the Travel button on the Radio page, `cymtx radio
+travel`): once, `GET .../json/countries` for the list of countries; then
+at every stop `GET .../json/stations/bycountrycodeexact/<country>` for that
+country's 40 most-voted working stations, one of which plays. Which
+countries you visited stays in memory only.
+
 **Podcasts** (the Podcasts page, `cymtx podcast`): searches go to
 `itunes.apple.com/search` (Apple's public podcast directory, no account).
 Each show you subscribe to is read from its own feed when you add it, then
