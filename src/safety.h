@@ -11,6 +11,7 @@
 #include <QDirIterator>
 #include <QFile>
 #include <QFileInfo>
+#include <QHash>
 #include <QHostAddress>
 #include <QStandardPaths>
 #include <QString>
@@ -184,6 +185,20 @@ inline bool ignoreMarked(const QString &directory) {
         return true;   // couldn't rename (read-only music folder): still honoured
     }
     return QFileInfo::exists(own) || QFileInfo::exists(directory + "/.nomedia");
+}
+
+// A folder is skipped when it, or any folder above it up to the library root,
+// holds a marker: one .cymtxignore at the top of a project tree covers every
+// subfolder in it. memo caches the answer per folder for a whole scan.
+inline bool ignoredUnder(const QString &directory, const QString &root, QHash<QString, bool> &memo) {
+    const auto known = memo.constFind(directory);
+    if (known != memo.constEnd())
+        return known.value();
+    bool ignored = ignoreMarked(directory);
+    if (!ignored && directory.size() > root.size() && directory.startsWith(root + '/'))
+        ignored = ignoredUnder(QFileInfo(directory).absolutePath(), root, memo);
+    memo.insert(directory, ignored);
+    return ignored;
 }
 
 inline QStringList ownRoots() {

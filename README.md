@@ -231,7 +231,8 @@ you want to change folders. Your choice is saved one per line in
 and downloads are laid out; a `CD1` or `Disc 2` folder joins its parent.
 Covers come from an image in the folder or from the files' tags. Files
 shorter than ten seconds (drum one-shots, sample packs) stay out of the
-library, and a folder holding a `.cymtxignore` or `.nomedia` file is skipped.
+library, and a folder holding a `.cymtxignore` or `.nomedia` file is skipped,
+with every folder inside it (one marker hides a whole project's stems and bounces).
 Drop files or folders on the window to play them.
 
 CymtX never changes, moves or deletes a music file.

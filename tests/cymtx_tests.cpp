@@ -1942,9 +1942,23 @@ private slots:
         QFile marker(dir.filePath("samples/.cymtxignore"));
         QVERIFY(marker.open(QIODevice::WriteOnly));
         marker.close();
-        const auto tracks = Library::scanFolders({dir.path()}, {});
-        QCOMPARE(int(tracks.size()), 1);
+        // One marker covers every folder under it: a project's stems, bounces, takes.
+        QDir(dir.path()).mkpath("samples/stems/v2");
+        writeWav(dir.filePath("samples/stems/vocals.wav"), second);
+        writeWav(dir.filePath("samples/stems/v2/drums.wav"), second);
+        // A marker below the root never hides the folder above it.
+        QDir(dir.path()).mkpath("mixes/work");
+        writeWav(dir.filePath("mixes/final.wav"), second);
+        writeWav(dir.filePath("mixes/work/bounce.wav"), second);
+        QFile nested(dir.filePath("mixes/work/.nomedia"));
+        QVERIFY(nested.open(QIODevice::WriteOnly));
+        nested.close();
+        QCOMPARE(Library::countAudioFiles(dir.path()), 2);
+        auto tracks = Library::scanFolders({dir.path()}, {});
+        QCOMPARE(int(tracks.size()), 2);
+        std::sort(tracks.begin(), tracks.end(), [](const Track &a, const Track &b) { return a.path < b.path; });
         QVERIFY(tracks[0].path.endsWith("keep/song.wav"));
+        QVERIFY(tracks[1].path.endsWith("mixes/final.wav"));
         QVERIFY(std::fabs(tracks[0].duration - 1.0) < 0.05);
         QCOMPARE(Library::expand({dir.filePath("keep")}).size(), 1);
     }

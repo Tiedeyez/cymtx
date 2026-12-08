@@ -394,6 +394,7 @@ int Library::countAudioFiles(const QString &folder, bool *more, const std::atomi
     if (more)
         *more = false;
     QHash<QString, bool> ignoredDirectories;
+    const QString root = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
     QDirIterator it(folder, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
     while (it.hasNext()) {
         if (stop && stop->load())
@@ -406,11 +407,7 @@ int Library::countAudioFiles(const QString &folder, bool *more, const std::atomi
         }
         if (!isAudioFile(path) || path.mid(folder.size()).contains("/."))
             continue;
-        const QString directory = QFileInfo(path).absolutePath();
-        auto ignored = ignoredDirectories.constFind(directory);
-        if (ignored == ignoredDirectories.constEnd())
-            ignored = ignoredDirectories.insert(directory, Safety::ignoreMarked(directory));
-        if (!ignored.value())
+        if (!Safety::ignoredUnder(QFileInfo(path).absolutePath(), root, ignoredDirectories))
             ++songs;
     }
     return songs;
@@ -575,20 +572,18 @@ std::vector<Track> Library::scanFolders(const QStringList &folders, const QHash<
     QSet<QString> seen;
     QHash<QString, bool> ignoredDirectories;
     for (const QString &folder : folders) {
+        const QString root = QDir::cleanPath(QFileInfo(folder).absoluteFilePath());
         QDirIterator it(folder, QDir::Files | QDir::NoDotAndDotDot, QDirIterator::Subdirectories);
         while (it.hasNext()) {
             const QString path = it.next();
             if (!isAudioFile(path) || seen.contains(path))
                 continue;
             // Hidden folders (a .trash, a sync tool's staging area) are skipped,
-            // and so is a folder holding a .cymtxignore or .nomedia file.
+            // and so is a folder holding a .cymtxignore or .nomedia file, or
+            // sitting anywhere under one that does.
             if (path.mid(folder.size()).contains("/."))
                 continue;
-            const QString directory = QFileInfo(path).absolutePath();
-            auto ignored = ignoredDirectories.constFind(directory);
-            if (ignored == ignoredDirectories.constEnd())
-                ignored = ignoredDirectories.insert(directory, Safety::ignoreMarked(directory));
-            if (ignored.value())
+            if (Safety::ignoredUnder(QFileInfo(path).absolutePath(), root, ignoredDirectories))
                 continue;
             seen.insert(path);
             const QFileInfo info = it.fileInfo();

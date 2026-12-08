@@ -3,6 +3,13 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
+## Unreleased
+
+- **One ignore file covers a whole folder tree.** A `.cymtxignore` or
+  `.nomedia` file now hides every folder inside its folder too, not only its
+  own files, so a music project's stems, bounces and takes stay out of the
+  library with one marker at the top.
+
 ## 1.2.0 (2026-12-05)
 
 - **Ask my agent.** The Library Doctor page has a button for each coding
