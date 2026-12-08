@@ -11,7 +11,13 @@ Item {
     property string artist
     property string detail       // a second line under the artist, in the tip
     property int coverSize: 128
+    // Maps with physics let a cover be picked up and thrown.
+    property bool draggable: false
+    readonly property bool dragging: grab.active
     signal opened(string albumId)
+    signal held()
+    signal pulled(point scene)       // while held: where the pointer is
+    signal dropped(point velocity)   // let go, with the pointer's speed (scene px/s)
 
     activeFocusOnTab: true
     readonly property bool lit: hover.hovered || activeFocus
@@ -42,6 +48,14 @@ Item {
 
     HoverHandler { id: hover; cursorShape: Qt.PointingHandCursor }
     TapHandler { onTapped: dot.opened(dot.albumId) }
+    DragHandler {
+        id: grab
+        enabled: dot.draggable
+        target: null
+        cursorShape: Qt.ClosedHandCursor
+        onActiveChanged: active ? dot.held() : dot.dropped(centroid.velocity)
+        onCentroidChanged: if (active) dot.pulled(centroid.scenePosition)
+    }
     Keys.onReturnPressed: opened(albumId)
     Keys.onEnterPressed: opened(albumId)
     Keys.onSpacePressed: player.playAlbum(albumId, 0)

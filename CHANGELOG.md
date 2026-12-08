@@ -9,6 +9,10 @@ notes on its GitHub release page as well.
   who features whom, a word cloud of artists, a timeline of covers stacked
   by year, a treemap of where the hours go, and a galaxy with the most
   played at its core. Tabs or G switch between them; the choice is kept.
+  Each has its own physics: a force-directed graph with albums on springs,
+  words that fall together and can be thrown, covers that drop and bounce
+  into their year, tiles on springs, and covers in real orbits. Pick
+  things up and throw them; maps pan with momentum. They sleep once still.
 - **Internet radio.** About 50,000 live stations from radio-browser.info,
   searchable by name, genre and country, with favourites. A station's song
   shows as the title when it sends one; a station that drops is dialled
