@@ -226,7 +226,9 @@ and the visuals included) unless it says otherwise. See
 - **Radio** (9). About 50,000 live stations from the community directory at
   radio-browser.info: search by name, genre or country, keep favourites.
   The song a station is playing shows as the title when the station sends
-  it, and a station that drops is dialled again.
+  it, and a station that drops is dialled again. **Travel around the
+  world** hops to a well-loved station in a different country every few
+  minutes, or whenever you press Next.
 - **Podcasts** (0). Find a show in Apple's podcast directory or paste its
   feed address. New episodes arrive by themselves, every episode carries
   on where you left it, and the speed control makes a long one shorter.
@@ -246,8 +248,9 @@ and the visuals included) unless it says otherwise. See
   it once. Your keys stay on this computer and go only to Spotify: the
   Soloist key is handed to Soloist privately and never appears on a
   command line.
-- **Phone remote**. A small page for your phone with what is playing,
-  play/pause, skip, seek, volume and the queue. It stays on this computer
+- **CymtX on your phone**. A phone app (add it to the Home Screen) with
+  your library, playlists, radio, podcasts, the queue, Now Playing and the
+  sound settings. It stays on this computer
   until you share it to your tailnet, and needs its own secret link even
   then. **Play on this phone** makes the phone the speaker: the same mix,
   about two seconds behind, with lock screen controls.

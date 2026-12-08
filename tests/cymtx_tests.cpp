@@ -3952,6 +3952,65 @@ private slots:
         QVERIFY(again.live(Radio::uri(first.value("uuid").toString())));
     }
 
+    void radioTravelsAroundTheWorld() {
+        QTemporaryDir state, cache, music;
+        TestHttpServer server;
+        auto station = [&](const char *uuid, const char *name, const char *country, const char *code) {
+            return QByteArray("{\"stationuuid\":\"") + uuid + "\",\"name\":\"" + name + "\",\"url_resolved\":\"" +
+                   server.url("/live").toLatin1() + "\",\"country\":\"" + country + "\",\"countrycode\":\"" + code +
+                   "\",\"codec\":\"MP3\",\"bitrate\":128}";
+        };
+        server.files["/json/countries"] =
+            "[{\"name\":\"Brazil\",\"iso_3166_1\":\"BR\",\"stationcount\":50},"
+            "{\"name\":\"Japan\",\"iso_3166_1\":\"JP\",\"stationcount\":40},"
+            "{\"name\":\"Tiny\",\"iso_3166_1\":\"TN\",\"stationcount\":2}]";
+        server.files["/json/stations/bycountrycodeexact/BR"] =
+            "[" + station("bbbbbbbb-0000-0000-0000-000000000001", "Rio FM", "Brazil", "BR") + "]";
+        server.files["/json/stations/bycountrycodeexact/JP"] =
+            "[" + station("cccccccc-0000-0000-0000-000000000002", "Tokyo FM", "Japan", "JP") + "]";
+        writeWav(music.filePath("live.wav"), std::vector<float>(48000 * 30, 0.0f));
+        QFile live(music.filePath("live.wav"));
+        QVERIFY(live.open(QIODevice::ReadOnly));
+        server.files["/live"] = live.readAll();
+
+        Sources sources(state.path());
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        Radio radio(&sources, &player, state.path());
+        radio.setEndpoint(server.url(""));
+        radio.setTravelMinutes(0);
+        radio.travel(true);
+        QVERIFY(radio.traveling());
+        // The first stop plays and the next one waits right after it.
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().size(), 2, 10000);
+        const QString first = player.queuePaths()[0], second = player.queuePaths()[1];
+        QCOMPARE(player.queuePaths().value(player.currentIndex()), first);
+        QVERIFY(first != second);  // two countries, never the same one twice running
+        const QString place = radio.travelPlace();
+        QVERIFY(place == "Brazil" || place == "Japan");
+        {
+            std::lock_guard g(server.lock);
+            QVERIFY(server.paths.join(' ').contains("order=votes&reverse=true&limit=40"));
+            QVERIFY(!server.paths.join(' ').contains("/TN"));  // too few stations to visit
+        }
+        // Next goes to the waiting country, and another stop is lined up.
+        player.next();
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().value(player.currentIndex()), second, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(radio.travelPlace() != place, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(player.queuePaths().size(), 3, 10000);
+        QCOMPARE(player.queuePaths().last(), first);  // back to the other country
+        QCOMPARE(radio.visited().size(), 2);
+        // Choosing something else ends the trip.
+        writeWav(music.filePath("song.wav"), std::vector<float>(48000 * 11, 0.0f));
+        player.playPaths({music.filePath("song.wav")});
+        QTRY_VERIFY_WITH_TIMEOUT(!radio.traveling(), 3000);
+        player.pause();
+        QCOMPARE(radio.command({"travel", "20"}).value("minutes").toInt(), 20);
+    }
+
     void speedKeepsSongTime() {
         QTemporaryDir dir;
         const QString wav = dir.filePath("s.wav");
@@ -4618,8 +4677,11 @@ private slots:
         QCOMPARE(Net::fetchBlocking(volume).status, 200);
         QCOMPARE(player.volume(), 1.0);  // clamped
         Net::Request huge = toggle;
-        huge.body = QByteArray(10000, 'x');
-        QCOMPARE(Net::fetchBlocking(huge).status, 413);
+        huge.body = QByteArray(70000, 'x');
+        // Refused: a 413, or the connection closed under a client still sending.
+        const int refused = Net::fetchBlocking(huge).status;
+        QVERIFY2(refused == 413 || refused == 0, QByteArray::number(refused));
+        QVERIFY(player.playing());  // and the toggle inside it never ran
         Net::Request bogus = toggle;
         bogus.url = QUrl(base + phone.token() + "/api/format-disk");
         QCOMPARE(Net::fetchBlocking(bogus).status, 400);
@@ -4708,6 +4770,88 @@ private slots:
         QFile saved(state.filePath("output.json"));
         if (saved.open(QIODevice::ReadOnly))
             QVERIFY(!saved.readAll().contains("phone"));
+    }
+
+    void thePhoneAppBrowsesWithoutPaths() {
+        QTemporaryDir config, state, cache, music;
+        QDir().mkpath(music.filePath("Night Drive"));
+        const QString one = music.filePath("Night Drive/01 First Light.wav");
+        const QString two = music.filePath("Night Drive/02 Second Wind.wav");
+        writeWav(one, std::vector<float>(48000 * 11, 0.0f));
+        writeWav(two, std::vector<float>(48000 * 11, 0.0f));
+        Library library({music.path()}, cache.path(), state.path());
+        library.rescan();
+        QTRY_COMPARE_WITH_TIMEOUT(library.trackCount(), 2, 10000);
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        PhoneRemote phone(&player, config.path());
+        phone.setEnabled(true);
+        const QString base = QString("http://127.0.0.1:%1/%2/").arg(phone.port()).arg(phone.token());
+        const QByteArray secret = music.path().toUtf8();
+        QStringList leaked;
+        auto get = [&](const QString &path) {
+            Net::Request r;
+            r.url = QUrl(base + path);
+            r.timeoutMs = 5000;
+            const Net::Reply reply = Net::fetchBlocking(r);
+            if (reply.body.contains(secret) || reply.body.contains("Night Drive/"))
+                leaked << path;
+            return reply;
+        };
+        auto post = [&](const QString &cmd, const QJsonObject &body) {
+            Net::Request r;
+            r.url = QUrl(base + "api/" + cmd);
+            r.method = "POST";
+            r.contentType = "application/json";
+            r.body = QJsonDocument(body).toJson(QJsonDocument::Compact);
+            r.timeoutMs = 5000;
+            return Net::fetchBlocking(r).status;
+        };
+        // The app's own files, with the right types.
+        QVERIFY(get("app.css").contentType.startsWith("text/css"));
+        QVERIFY(get("manifest.webmanifest").body.contains("\"display\": \"standalone\""));
+        QCOMPARE(get("icon-180.png").contentType, QByteArray("image/png"));
+
+        const QJsonArray albums = QJsonDocument::fromJson(get("api/albums").body).object().value("albums").toArray();
+        QCOMPARE(albums.size(), 1);
+        const QString albumId = albums[0].toObject().value("id").toString();
+        const Net::Reply album = get("api/album?id=" + albumId);
+        QVERIFY(!album.body.contains(secret));
+        const QJsonArray tracks = QJsonDocument::fromJson(album.body).object().value("tracks").toArray();
+        QCOMPARE(tracks.size(), 2);
+        QCOMPARE(tracks[1].toObject().value("id").toString(), PhoneRemote::trackId(two));
+        QCOMPARE(tracks[1].toObject().value("id").toString().size(), 16);
+
+        const QJsonArray found = QJsonDocument::fromJson(get("api/search?q=second").body).object().value("tracks").toArray();
+        QCOMPARE(found.size(), 1);
+        QVERIFY(!get("api/status").body.contains(secret));
+
+        // Play by id: the phone never names a file.
+        QCOMPARE(post("playSongs", {{"ids", QJsonArray{tracks[0].toObject().value("id"), tracks[1].toObject().value("id")}},
+                                    {"start", 1}}),
+                 200);
+        QCOMPARE(player.queuePaths(), QStringList({one, two}));
+        QCOMPARE(player.currentIndex(), 1);
+        QVERIFY(!get("api/queue").body.contains(secret));
+        QCOMPARE(post("enqueue", {{"album", albumId}}), 200);
+        QCOMPARE(player.queuePaths().size(), 4);
+        QCOMPARE(post("move", {{"from", 3}, {"to", 2}}), 200);
+        QCOMPARE(post("remove", {{"value", 3}}), 200);
+        QCOMPARE(player.queuePaths().size(), 3);
+        // A made-up id, a station or feed it never offered: nothing happens.
+        QCOMPARE(post("playSongs", {{"ids", QJsonArray{"AAAAAAAAAAAAAAAA"}}}), 404);
+        QCOMPARE(post("playSongs", {{"ids", QJsonArray{one}}}), 404);
+        QCOMPARE(get("api/cover?id=nope").status, 404);
+        QCOMPARE(post("shuffle", {{"value", true}}), 200);
+        QVERIFY(player.shuffle());
+        QCOMPARE(post("repeat", {{"value", 9}}), 200);
+        QCOMPARE(player.repeat(), 2);  // clamped
+        QCOMPARE(post("speed", {{"value", 7}}), 200);
+        QCOMPARE(player.speed(), 2.0);
+        player.pause();
+        QVERIFY2(leaked.isEmpty(), qPrintable(leaked.join(", ")));
     }
 
     void flowtunesTunesHaveAnArtist() {

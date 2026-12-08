@@ -773,5 +773,20 @@
   "%n days ago": {
     "one": "hace %n día",
     "other": "hace %n días"
-  }
+  },
+  "Show albums as: %1 (G)": "Ver álbumes como: %1 (G)",
+  "Albums as a grid, graph, cloud, timeline, treemap or galaxy": "Álbumes como cuadrícula, grafo, nube, línea de tiempo, mapa de árbol o galaxia",
+  "Bigger and nearer the middle: more songs and plays": "Más grande y más cerca del centro: más canciones y reproducciones",
+  "From my phone": "Desde mi móvil",
+  "Stop travelling": "Dejar de viajar",
+  "Travel around the world": "Viajar por el mundo",
+  "Plays a well-loved station from a different country at every stop": "Pone una emisora muy querida de un país distinto en cada parada",
+  "5 minutes a stop": "5 minutos por parada",
+  "10 minutes a stop": "10 minutos por parada",
+  "20 minutes a stop": "20 minutos por parada",
+  "30 minutes a stop": "30 minutos por parada",
+  "Until I skip": "Hasta que salte",
+  "How long each stop lasts": "Cuánto dura cada parada",
+  "Now in %1. Next skips to another country.": "Ahora en %1. Siguiente te lleva a otro país.",
+  "Picking a country…": "Eligiendo un país…"
 }

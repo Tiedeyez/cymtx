@@ -37,6 +37,13 @@ Radio::Radio(Sources *sources, Player *player, const QString &stateDirectory, QO
     m_saveTimer.setSingleShot(true);
     m_saveTimer.setInterval(1000);
     connect(&m_saveTimer, &QTimer::timeout, this, &Radio::save);
+    m_stopTimer.setSingleShot(true);
+    connect(&m_stopTimer, &QTimer::timeout, this, [this] {
+        if (m_traveling && m_player)
+            m_player->next();  // on to the stop waiting in the queue
+    });
+    if (m_player)
+        connect(m_player, &Player::currentChanged, this, &Radio::arrived);
     load();
     if (m_sources) {
         m_sources->setProvider("radio", {[this](const QString &uri, RelayTarget &target, bool &live, QString &error) {
@@ -333,6 +340,7 @@ void Radio::save() {
     const QJsonObject root{{"version", 1},
                            {"favourites", QJsonArray::fromStringList(m_favourites)},
                            {"recent", QJsonArray::fromStringList(m_recent)},
+                           {"travelMinutes", m_travelMinutes},
                            {"stations", known}};
     QDir().mkpath(QFileInfo(m_file).absolutePath());
     QSaveFile out(m_file);
@@ -362,6 +370,135 @@ QString Radio::describe(const QVariantMap &s) {
            (bits.isEmpty() ? QString() : "  (" + bits.join(" · ") + ")");
 }
 
+QString Radio::travelPlace() const {
+    return m_traveling ? m_known.value(m_here).value("country").toString() : QString();
+}
+
+void Radio::setTravelMinutes(int minutes) {
+    minutes = std::clamp(minutes, 0, 240);
+    if (minutes == m_travelMinutes)
+        return;
+    m_travelMinutes = minutes;
+    if (m_traveling && !m_here.isEmpty()) {
+        if (minutes > 0)
+            m_stopTimer.start(minutes * 60 * 1000);
+        else
+            m_stopTimer.stop();
+    }
+    scheduleSave();
+    emit travelChanged();
+}
+
+void Radio::travel(bool on) {
+    if (on == m_traveling || !m_player)
+        return;
+    m_traveling = on;
+    m_settled.clear();
+    if (on) {
+        m_here.clear();
+        m_ahead.clear();
+        nextStop([this](const QVariantMap &station) {
+            if (!m_traveling)
+                return;
+            m_here = station.value("uuid").toString();
+            play(station);  // arrived() runs when the player changes song
+        });
+    } else {
+        m_stopTimer.stop();
+        // The stop that was waiting goes; what plays now keeps playing.
+        const int ahead = m_player->queuePaths().indexOf(uri(m_ahead), m_player->currentIndex() + 1);
+        if (!m_ahead.isEmpty() && ahead > m_player->currentIndex())
+            m_player->removeAt(ahead);
+        m_here.clear();
+        m_ahead.clear();
+    }
+    emit travelChanged();
+}
+
+void Radio::arrived() {
+    if (!m_traveling || !m_player)
+        return;
+    const QString now = m_player->queuePaths().value(m_player->currentIndex());
+    if (!m_ahead.isEmpty() && now == uri(m_ahead)) {
+        m_here = m_ahead;
+        m_ahead.clear();
+    } else if (m_here.isEmpty() || now != uri(m_here)) {
+        if (!m_here.isEmpty())
+            travel(false);  // you chose something else: the trip ends
+        return;
+    }
+    if (m_settled == m_here)
+        return;  // still here: this stop is already under way
+    m_settled = m_here;
+    const QString code = m_known.value(m_here).value("countrycode").toString();
+    if (!code.isEmpty()) {
+        m_visited.removeAll(code);
+        m_visited.prepend(code);
+        while (m_visited.size() > TravelMemory)
+            m_visited.removeLast();
+    }
+    if (m_travelMinutes > 0)
+        m_stopTimer.start(m_travelMinutes * 60 * 1000);
+    emit travelChanged();
+    prepareNextStop();
+}
+
+void Radio::prepareNextStop() {
+    nextStop([this](const QVariantMap &station) {
+        if (!m_traveling || !m_ahead.isEmpty())
+            return;
+        m_ahead = station.value("uuid").toString();
+        know(station);
+        m_player->playNext({uri(m_ahead)});
+    });
+}
+
+void Radio::nextStop(std::function<void(const QVariantMap &)> done, int tries) {
+    if (tries >= 6)
+        return;  // the directory isn't answering: stay where we are
+    if (m_world.isEmpty()) {
+        request("/json/countries?hidebroken=true", [this, done, tries](const QJsonDocument &doc) {
+            for (const QJsonValue &v : doc.array()) {
+                const QJsonObject o = v.toObject();
+                const QString code = o.value("iso_3166_1").toString().toUpper();
+                // Enough stations that a few of them are well loved.
+                if (code.size() == 2 && o.value("stationcount").toInt() >= 10)
+                    m_world << QVariantMap{{"code", code}, {"name", o.value("name").toString().left(80)}};
+            }
+            if (!m_world.isEmpty())
+                nextStop(done, tries + 1);
+        }, false);
+        return;
+    }
+    // Somewhere not visited lately; failing that (a short list), anywhere
+    // but here.
+    const QString hereCode = m_known.value(m_here).value("countrycode").toString();
+    QVariantList fresh, elsewhere;
+    for (const QVariant &c : std::as_const(m_world)) {
+        const QString code = c.toMap().value("code").toString();
+        if (code == hereCode)
+            continue;
+        elsewhere << c;
+        if (!m_visited.contains(code))
+            fresh << c;
+    }
+    const QVariantList choices = !fresh.isEmpty() ? fresh : !elsewhere.isEmpty() ? elsewhere : m_world;
+    const QString code = choices[QRandomGenerator::global()->bounded(int(choices.size()))].toMap().value("code").toString();
+    request("/json/stations/bycountrycodeexact/" + code + "?hidebroken=true&order=votes&reverse=true&limit=40",
+            [this, done, tries](const QJsonDocument &doc) {
+                QVariantList stations;
+                for (const QJsonValue &v : doc.array()) {
+                    const QVariantMap s = parseStation(v.toObject());
+                    if (!s.isEmpty() && s.value("uuid").toString() != m_here)
+                        stations << s;
+                }
+                if (stations.isEmpty())
+                    return nextStop(done, tries + 1);
+                done(stations[QRandomGenerator::global()->bounded(int(stations.size()))].toMap());
+            },
+            false);
+}
+
 QJsonObject Radio::command(const QStringList &args) {
     const QString what = args.value(0);
     auto list = [](const QVariantList &stations, const QString &empty) {
@@ -375,6 +512,25 @@ QJsonObject Radio::command(const QStringList &args) {
             lines.append(empty);
         return QJsonObject{{"ok", true}, {"stations", json}, {"lines", lines}};
     };
+    if (what == "travel") {
+        const QString how = args.value(1);
+        bool number = false;
+        const int minutes = how.toInt(&number);
+        if (how == "on" || how.isEmpty())
+            travel(true);
+        else if (how == "off")
+            travel(false);
+        else if (number)
+            setTravelMinutes(minutes);
+        else
+            return {{"ok", false}, {"error", "radio travel takes: on, off, or minutes per stop (0 = until you skip)"}};
+        const QString stop = m_travelMinutes > 0 ? QString("a new country every %1 min").arg(m_travelMinutes)
+                                                 : QString("a new country when you skip");
+        return {{"ok", true}, {"traveling", m_traveling}, {"place", travelPlace()}, {"minutes", m_travelMinutes},
+                {"lines", QJsonArray{m_traveling ? QString("Around the world: on, %1%2").arg(stop,
+                                                       travelPlace().isEmpty() ? QString() : ". Now in " + travelPlace())
+                                                 : QString("Around the world: off (cymtx radio travel on)")}}};
+    }
     if (what == "favourites" || what == "favorites")
         return list(favourites(), tr("No favourite stations yet."));
     if (what == "recent")
@@ -407,6 +563,8 @@ void Radio::load() {
     if (!in.open(QIODevice::ReadOnly) || in.size() > MaxStateFile)
         return;
     const QJsonObject root = QJsonDocument::fromJson(in.readAll()).object();
+    if (root.contains("travelMinutes"))
+        m_travelMinutes = std::clamp(root.value("travelMinutes").toInt(10), 0, 240);
     for (const QJsonValue &v : root.value("stations").toArray()) {
         // Saved stations go through the same checks as fresh ones.
         QJsonObject o = v.toObject();

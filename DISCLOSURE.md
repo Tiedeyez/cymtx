@@ -196,6 +196,12 @@ its servers for searches, tags and countries; when a station starts, one
 `GET .../json/url/<station>` (how the directory counts listens); then the
 station's own stream and logo, wherever the directory says they are.
 
+**Around the world** (the Travel button on the Radio page, `cymtx radio
+travel`): once, `GET .../json/countries` for the list of countries; then
+at every stop `GET .../json/stations/bycountrycodeexact/<country>` for that
+country's 40 most-voted working stations, one of which plays. Which
+countries you visited stays in memory only.
+
 **Podcasts** (the Podcasts page, `cymtx podcast`): searches go to
 `itunes.apple.com/search` (Apple's public podcast directory, no account).
 Each show you subscribe to is read from its own feed when you add it, then
@@ -227,9 +233,14 @@ app's song over MPRIS on your session bus and its sound through PipeWire.
 **Phone remote** (off by default; the Phone page, `cymtx phone`): a web
 page on 127.0.0.1. On your tailnet only after you press Share, through
 `tailscale serve` (never Funnel). Every request needs the secret token in
-the address; on the tailnet, Tailscale's login header must be yours. It
-shows what is playing and the queue (no file paths) and takes play, pause,
-skip, seek, volume and play-from-queue.
+the address; on the tailnet, Tailscale's login header must be yours. It is
+a web app (it can go on the Home Screen) with your albums, artists, songs,
+playlists, radio, podcasts, the queue and the sound settings. Titles,
+artists, albums, durations and covers go to the phone; file paths never
+do: a song is named by 16 characters of a hash of its path, and the phone
+can only play songs, stations and feeds CymtX itself listed for it. The
+app's files are built into CymtX, and its content security policy lets it
+load nothing from anywhere else.
 
 **Playing on the phone** (the page's "Play on this phone", the Phone
 choice in the sound panel, or `cymtx output phone`): CymtX's own mix, what

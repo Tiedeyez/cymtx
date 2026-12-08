@@ -97,6 +97,7 @@ Internet radio (radio-browser.info):
   radio tune <words>           Play the best match
   radio play|queue|fav <uuid>  A station from a search, favourites or recent
   radio favourites | recent    Your stations
+  radio travel [on|off|N]      Around the world: a new country every N min (0 = on skip)
 
 Podcasts:
   podcast search <words>       Find shows (needs no running CymtX)

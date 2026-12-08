@@ -21,6 +21,10 @@ notes on its GitHub release page as well.
   searchable by name, genre and country, with favourites. A station's song
   shows as the title when it sends one; a station that drops is dialled
   again. HLS stations and .pls/.m3u links play too.
+- **Around the world.** Travel on the Radio page (and the phone, and
+  `cymtx radio travel`) plays a well-loved station from a different country
+  at every stop: 5, 10, 20 or 30 minutes a stop, or until you skip. Next
+  takes you to the next country.
 - **Podcasts.** Search Apple's directory or paste a feed; new episodes
   arrive by themselves; every episode carries on where you left it.
 - **Your server.** Navidrome and other OpenSubsonic servers, Jellyfin and
@@ -35,8 +39,11 @@ notes on its GitHub release page as well.
   levelling leave it alone. Your Soloist key goes to Soloist once, privately
   (never on a command line), and CymtX doesn't keep it; Soloist 1.4.0 or
   later is required for that.
-- **Phone remote.** A small page for your phone, on your tailnet only when
-  you share it, behind a secret link and your Tailscale login.
+- **CymtX on your phone.** A full phone app, on your tailnet only when you
+  share it, behind a secret link and your Tailscale login: albums, artists
+  and song search, playlists, radio, podcasts, the queue (reorder, remove),
+  Now Playing and the sound settings, in your Omarchy theme's accent. Add
+  it to the Home Screen from Safari's Share menu.
 - **Play on your phone.** The phone remote can be the speaker: "Play on
   this phone" streams CymtX's own mix (crossfades, EQ and all) to the page,
   and the computer goes quiet; "Play on the computer" brings it back. Lock

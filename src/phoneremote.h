@@ -2,14 +2,23 @@
 
 #include <QJsonObject>
 #include <QObject>
+#include <QHash>
 #include <QTcpServer>
+#include <QUrlQuery>
+#include <QVariantMap>
 
 class AudioOutput;
 class Player;
+class Playlists;
+class Podcasts;
+class Radio;
+class Theme;
 class QTcpSocket;
 
-// CymtX on your phone: a small page with what is playing, play/pause,
-// skip, seek, volume and the queue. It is served on 127.0.0.1 only, and
+// CymtX on your phone: a web app (it can go on the Home Screen) with the
+// library, playlists, radio, podcasts, the queue and the sound settings,
+// and it can be the speaker too (setAudio). Titles go out, file paths never:
+// songs are named by a short hash of their path. It is served on 127.0.0.1 only, and
 // reaches the phone over your tailnet (tailscale serve, never Funnel) only
 // when you share it.
 //
@@ -45,6 +54,10 @@ public:
     // output, streamed at <token>/listen.mp3).
     void setAudio(AudioOutput *audio);
     int listeners() const { return int(m_listeners.size()); }
+    // What the app browses besides the queue; any may be left out.
+    void setSources(Playlists *playlists, Radio *radio, Podcasts *podcasts, Theme *theme);
+    // A song's id on the phone: 16 characters of a hash of its path.
+    static QString trackId(const QString &path);
     // Whose tailnet login may use it (for tests: set it directly).
     void setOwner(const QString &login) { m_owner = login; }
 
@@ -65,7 +78,12 @@ signals:
 private:
     void serve(QTcpSocket *socket);
     void answer(QTcpSocket *socket, int status, const QByteArray &type, const QByteArray &body);
-    QJsonObject handle(const QString &method, const QString &rest, const QByteArray &body, int &status);
+    QJsonObject handle(const QString &method, const QString &rest, const QUrlQuery &query, const QByteArray &body,
+                       int &status);
+    void cover(QTcpSocket *socket, const QString &id, int size);
+    QJsonObject trackJson(const QString &path) const;
+    QStringList pathsFor(const QJsonValue &ids);
+    QVariantMap station(const QString &uuid) const;
     void readTailscale();
     void listen(QTcpSocket *socket);
     void send(const QByteArray &mp3);
@@ -73,6 +91,11 @@ private:
     void load();
 
     Player *m_player;
+    Playlists *m_playlists = nullptr;
+    Radio *m_radio = nullptr;
+    Podcasts *m_podcasts = nullptr;
+    Theme *m_theme = nullptr;
+    QHash<QString, QString> m_ids;  // track id -> path, rebuilt when the library changes
     AudioOutput *m_audio = nullptr;
     QList<QTcpSocket *> m_listeners;
     QString m_file;

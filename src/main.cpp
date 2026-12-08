@@ -130,6 +130,7 @@ int main(int argc, char *argv[]) {
     Follow follow(&player);
     Spotify spotify(&player);
     PhoneRemote phone(&player);
+    phone.setSources(&playlists, &radio, &podcasts, &theme);
     QObject::connect(&servers, &Servers::message, &player, &Player::message);
     QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;

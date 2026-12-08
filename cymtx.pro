@@ -55,6 +55,7 @@ SOURCES += \
     src/net.cpp src/relay.cpp src/sources.cpp src/radio.cpp src/podcasts.cpp src/servers.cpp src/follow.cpp src/capture.cpp src/websocket.cpp src/spotify.cpp src/phoneremote.cpp src/phoneaudio.cpp
 
 RESOURCES += src/resources.qrc
+RESOURCES += src/phone/phone.qrc
 # The Turntable visual's layers (tools/turntable-layers writes them).
 RESOURCES += src/turntable/turntable.qrc
 # The Hologram visual's light layers (tools/hologram-layers writes them).
