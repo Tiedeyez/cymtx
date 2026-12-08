@@ -706,6 +706,7 @@ ApplicationWindow {
                     }
                     RadioPage { focus: win.view === 9 }
                     PodcastsPage { focus: win.view === 10 }
+                    ServersPage { focus: win.view === 11 }
                 }
             }
 

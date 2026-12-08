@@ -33,6 +33,7 @@
 #include "sources.h"
 #include "radio.h"
 #include "podcasts.h"
+#include "servers.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -222,10 +223,12 @@ private:
                 s->disconnectFromHost();
                 return;
             }
-            if (files.contains(path)) {
-                const QByteArray file = files.value(path);
-                const QByteArray type = path.endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
-                                        : path.endsWith(".pls") ? "audio/x-scpls" : "video/mp2t";
+            const QString bare = files.contains(path) ? path : path.section('?', 0, 0);
+            if (files.contains(bare)) {
+                const QByteArray file = files.value(bare);
+                const QByteArray type = bare.endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
+                                        : bare.endsWith(".pls") ? "audio/x-scpls"
+                                        : bare.endsWith(".view") ? "application/json" : "video/mp2t";
                 s->write("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " +
                          QByteArray::number(file.size()) + "\r\nConnection: close\r\n\r\n" + file);
                 s->disconnectFromHost();
@@ -4140,6 +4143,88 @@ private slots:
         QString error;
         QVERIFY2(sources.open(key, spec, error), qPrintable(error));
         QVERIFY(!spec.live);
+    }
+
+    void serversSignTheirRequestsAndKeepSecretsPrivate() {
+        QCOMPARE(Servers::subsonicToken("sesame", "c19b2d"), QString("26719a1196d2a940705a59634eb18eab"));
+        QCOMPARE(Servers::normalise("192.168.1.5:4533/", "subsonic"), QUrl("http://192.168.1.5:4533"));
+        QCOMPARE(Servers::normalise("music.example.com", "jellyfin"), QUrl("https://music.example.com"));
+        QCOMPARE(Servers::normalise("http://10.0.0.2", "plex"), QUrl("http://10.0.0.2:32400"));
+        QVERIFY(!Servers::normalise("file:///etc", "subsonic").isValid());
+        QVERIFY(!Servers::normalise("", "subsonic").isValid());
+
+        QTemporaryDir dir, state, config, cache, music;
+        const QString wav = dir.filePath("song.wav");
+        writeWav(wav, std::vector<float>(48000 * 2, 0.2f));
+        QFile f(wav);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        TestHttpServer server;
+        auto ok = [](const QByteArray &inner) {
+            return "{\"subsonic-response\":{\"status\":\"ok\",\"version\":\"1.16.1\",\"type\":\"testsonic\"" +
+                   (inner.isEmpty() ? QByteArray() : "," + inner) + "}}";
+        };
+        server.files.insert("/rest/ping.view", ok({}));
+        server.files.insert("/rest/getAlbumList2.view",
+                            ok("\"albumList2\":{\"album\":[{\"id\":\"al1\",\"name\":\"Album <b>One</b>\",\"artist\":\"Band\","
+                               "\"year\":2024,\"songCount\":1,\"coverArt\":\"al1\"},{\"id\":\"../etc\",\"name\":\"bad\"}]}"));
+        server.files.insert("/rest/getAlbum.view",
+                            ok("\"album\":{\"id\":\"al1\",\"song\":[{\"id\":\"s1\",\"title\":\"Song\",\"artist\":\"Band\","
+                               "\"album\":\"Album One\",\"duration\":2,\"track\":1,\"coverArt\":\"al1\"}]}"));
+        server.files.insert("/rest/stream.view", f.readAll());
+        Sources sources(state.path());
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        {
+            Servers servers(&sources, &player, config.path());
+            QSignalSpy added(&servers, &Servers::added);
+            servers.add("subsonic", server.url(""), "alice", "wrong-is-fine-here");
+            QTRY_COMPARE_WITH_TIMEOUT(added.count(), 1, 10000);
+            QCOMPARE(servers.list().size(), 1);
+            QVERIFY(!servers.list().first().toMap().contains("secret"));
+            QTRY_COMPARE_WITH_TIMEOUT(servers.albums().size(), 1, 10000);  // the bad id is dropped
+            QCOMPARE(servers.albums().first().toMap().value("title").toString(), QString("Album <b>One</b>"));
+            servers.playAlbum("al1");
+            QTRY_VERIFY_WITH_TIMEOUT(player.currentPath().startsWith("sub:"), 10000);
+            const QString uri = player.currentPath();
+            StreamSpec spec;
+            QString error;
+            QVERIFY2(sources.open(uri, spec, error), qPrintable(error));
+            QVERIFY(!spec.input.contains("alice"));
+            QVERIFY(!spec.input.contains("t="));
+        }
+        auto streamed = [&] {
+            std::lock_guard g(server.lock);
+            return std::any_of(server.paths.begin(), server.paths.end(),
+                               [](const QString &p) { return p.startsWith("/rest/stream.view?id=s1&"); });
+        };
+        for (int i = 0; i < 200 && !streamed(); ++i) QTest::qWait(50);
+        QVERIFY(streamed());
+        {
+            std::lock_guard g(server.lock);
+            // Every request was signed with a fresh salt, never the password.
+            bool signedAll = true;
+            for (const QString &path : server.paths)
+                if (path.startsWith("/rest/"))
+                    signedAll = signedAll && path.contains("u=alice") && path.contains("t=") && path.contains("s=") &&
+                                !path.contains("wrong-is-fine-here");
+            QVERIFY(signedAll);
+        }
+        // The password is only in the 0600 config file, nowhere in state.
+        const QFileInfo secrets(config.filePath("servers.json"));
+        QVERIFY(secrets.exists());
+        QCOMPARE(secrets.permissions() & (QFile::ReadGroup | QFile::ReadOther | QFile::WriteGroup | QFile::WriteOther),
+                 QFileDevice::Permissions());
+        sources.~Sources();
+        new (&sources) Sources(state.path());
+        for (const QString &name : QDir(state.path()).entryList(QDir::Files)) {
+            QFile file(state.filePath(name));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const QByteArray text = file.readAll();
+            QVERIFY2(!text.contains("wrong-is-fine-here") && !text.contains("t="), qPrintable(name));
+        }
     }
 
 };

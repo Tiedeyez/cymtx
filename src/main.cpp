@@ -30,6 +30,7 @@
 #include "sources.h"
 #include "radio.h"
 #include "podcasts.h"
+#include "servers.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -122,11 +123,23 @@ int main(int argc, char *argv[]) {
     // update moves the line being sung.
     Radio radio(&sources, &player);
     Podcasts podcasts(&sources, &player);
+    Servers servers(&sources, &player);
+    QObject::connect(&servers, &Servers::message, &player, &Player::message);
     QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;
     remote.setLyrics(&lyrics);
     remote.addCommand("radio", [&radio](const QStringList &args) { return radio.command(args); });
     remote.addCommand("podcast", [&podcasts](const QStringList &args) { return podcasts.command(args); });
+    remote.addCommand("server", [&servers](QStringList args) {
+        // A password or token arrives as the last two arguments, from the
+        // CLI's standard input, never from its command line.
+        QString secret;
+        if (args.size() >= 2 && args[args.size() - 2] == "--secret") {
+            secret = args.takeLast();
+            args.removeLast();
+        }
+        return servers.command(args, secret);
+    });
     auto loadLyrics = [&] {
         lyrics.load(player.currentPath(), player.title(), player.artist(), player.album(), player.duration());
     };
@@ -205,6 +218,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("player", &player);
     context->setContextProperty("radio", &radio);
     context->setContextProperty("podcasts", &podcasts);
+    context->setContextProperty("servers", &servers);
     context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);

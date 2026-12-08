@@ -42,6 +42,10 @@ public:
         std::function<bool(const QString &uri, RelayTarget &target, bool &live, QString &error)> resolve;
         // Headers a cover request needs (a token), if any.
         std::function<Net::Headers(const QString &uri)> coverHeaders;
+        // A cover address with its credentials added, for servers that only
+        // take them in the query (Subsonic). Only the unsigned address is
+        // ever saved; the signed one lives in memory for the fetch.
+        std::function<QUrl(const QUrl &cover)> signCover;
     };
     void setProvider(const QString &scheme, Provider provider);
 

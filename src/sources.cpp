@@ -153,10 +153,15 @@ QString Sources::coverFor(const QString &uri, const QString &coverUrl) {
     const QString id = "r" + QString::fromLatin1(
                                  QCryptographicHash::hash(coverUrl.toUtf8(), QCryptographicHash::Sha1).toHex().left(24));
     Net::Headers headers;
+    QUrl fetch(coverUrl);
     const auto provider = m_providers.constFind(scheme(uri));
-    if (provider != m_providers.constEnd() && provider->coverHeaders)
-        headers = provider->coverHeaders(uri);
-    Covers::addRemote(id, QUrl(coverUrl), headers);
+    if (provider != m_providers.constEnd()) {
+        if (provider->coverHeaders)
+            headers = provider->coverHeaders(uri);
+        if (provider->signCover)
+            fetch = provider->signCover(fetch);
+    }
+    Covers::addRemote(id, fetch, headers);
     return id;
 }
 

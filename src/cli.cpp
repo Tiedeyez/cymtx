@@ -1,6 +1,7 @@
 #include "cli.h"
 #include "radio.h"
 #include "podcasts.h"
+#include "servers.h"
 #include <QEventLoop>
 #include <QTimer>
 
@@ -105,6 +106,18 @@ Podcasts:
   podcast play <show> [N]      Play episode N, or the newest not yet heard;
                                an episode carries on where you left it
   podcast unsubscribe <show> | refresh
+
+Your music server (Navidrome and other Subsonic servers, Jellyfin, Plex):
+  server list                  The servers CymtX knows
+  server add <navidrome|subsonic|jellyfin> <address> <user> --password-stdin
+                               Sign in (the password is read from standard
+                               input, so it isn't in your history)
+  server add plex <address> --token-stdin
+                               Plex with a token (or sign in on the Servers page)
+  server albums <server> [words]
+                               Newest albums, or a search (no running CymtX needed)
+  server play <server> <album id> [shuffle]
+  server remove <server>
 
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
@@ -776,11 +789,86 @@ int podcastCommand(QStringList args, bool json) {
     return remote("podcast", args, json);
 }
 
+
+// `cymtx server ...`. Browsing (albums, search) asks the server from here,
+// with the same saved sign-in; adding reads the password from standard
+// input so it never sits in the shell's history or the process list.
+int serverCommand(QStringList args, bool json) {
+    const QString sub = args.value(0);
+    const bool fromStdin = args.removeAll("--password-stdin") + args.removeAll("--token-stdin") > 0;
+    if (sub == "albums" && args.size() >= 2) {
+        Servers servers(nullptr, nullptr);
+        // A number is a place in `cymtx server list`; anything else is an
+        // id or part of a name.
+        QString id;
+        const QVariantList all = servers.list();
+        bool number = false;
+        const int n = args[1].toInt(&number);
+        if (number) {
+            if (n >= 1 && n <= all.size())
+                id = all[n - 1].toMap().value("id").toString();
+        } else {
+            for (const QVariant &v : all) {
+                const QVariantMap s = v.toMap();
+                if (s.value("id") == args[1] || s.value("name").toString().contains(args[1], Qt::CaseInsensitive)) {
+                    id = s.value("id").toString();
+                    break;
+                }
+            }
+        }
+        if (id.isEmpty())
+            return fail("no such server; see: cymtx server list", json);
+        QEventLoop loop;
+        QObject::connect(&servers, &Servers::busyChanged, &loop, [&] {
+            if (!servers.busy())
+                loop.quit();
+        });
+        QTimer::singleShot(25000, &loop, &QEventLoop::quit);
+        servers.setCurrent(id);
+        if (!servers.busy())
+            servers.loadAlbums();  // it was already the current one
+        if (args.size() > 2) {
+            loop.exec();  // the first page, then the search
+            servers.search(args.mid(2).join(' '));
+        }
+        if (servers.busy())
+            loop.exec();
+        if (!servers.error().isEmpty())
+            return fail(servers.error(), json);
+        if (json) {
+            out() << QJsonDocument(QJsonObject{{"ok", true}, {"albums", QJsonArray::fromVariantList(servers.albums())},
+                                               {"songs", QJsonArray::fromVariantList(servers.songs())}})
+                         .toJson(QJsonDocument::Compact) << "\n";
+            return 0;
+        }
+        for (const QVariant &v : servers.albums()) {
+            const QVariantMap a = v.toMap();
+            out() << a.value("id").toString() << "  " << a.value("title").toString() << " - " << a.value("artist").toString()
+                  << (a.value("year").toInt() > 0 ? QString(" (%1)").arg(a.value("year").toInt()) : QString()) << "\n";
+        }
+        if (servers.albums().isEmpty())
+            out() << "No albums.\n";
+        else
+            out() << "\nPlay one with: cymtx server play " << args[1] << " <album id> [shuffle]\n";
+        return 0;
+    }
+    if (fromStdin) {
+        QTextStream in(stdin);
+        const QString secret = in.readLine().trimmed();
+        if (secret.isEmpty())
+            return fail("nothing came in on standard input", json);
+        if (sub == "add" && args.value(1).toLower() == "plex")
+            return remote("server", {"add-plex-token", args.value(2), "--secret", secret}, json);
+        return remote("server", args + QStringList{"--secret", secret}, json);
+    }
+    return remote("server", args, json);
+}
+
 bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 
@@ -809,6 +897,8 @@ int run(const QStringList &arguments) {
         return radioCommand(args, json);
     if (command == "podcast")
         return podcastCommand(args, json);
+    if (command == "server")
+        return serverCommand(args, json);
     if (command == "prev")
         command = "previous";
     static const QStringList needArgument{"seek", "volume", "add", "playnext", "blend", "drift", "shuffle",
