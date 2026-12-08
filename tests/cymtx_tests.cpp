@@ -40,6 +40,8 @@
 #include "websocket.h"
 #include "phoneremote.h"
 #include "audiooutput.h"
+#include "listens.h"
+#include "recap.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -4011,6 +4013,111 @@ private slots:
         QCOMPARE(radio.command({"travel", "20"}).value("minutes").toInt(), 20);
     }
 
+    void recapCountsAPeriod() {
+        QTemporaryDir state;
+        ListenLog log(state.path());
+        auto at = [](int month, int day, int hour) {
+            return QDateTime(QDate(2026, month, day), QTime(hour, 0)).toSecsSinceEpoch();
+        };
+        auto song = [&](qint64 start, const QString &title, const QString &artist, int seconds = 240, bool counted = true) {
+            Listen l;
+            l.start = start;
+            l.seconds = seconds;
+            l.path = "/music/" + artist + "/" + title + ".flac";
+            l.kind = "song";
+            l.title = title;
+            l.artist = artist;
+            l.album = artist + " LP";
+            l.genre = "Jazz; Soul";
+            l.bpm = 100;
+            l.counted = counted;
+            log.record(l);
+        };
+        // October: one artist, an hour.
+        for (int i = 0; i < 15; ++i)
+            song(at(10, 5, 12) + i * 240, "Old", "Known");
+        // November: three days in a row, a song on repeat, a new artist, radio
+        // in five countries, late nights.
+        song(at(11, 2, 23), "First", "Known");
+        for (int i = 0; i < 4; ++i)
+            song(at(11, 3, 23) + i * 300, "Loop", "Newcomer");
+        for (int i = 0; i < 10; ++i)
+            song(at(11, 4, 22) + i * 300, "Night " + QString::number(i), "Known");
+        song(at(11, 4, 9), "Skip", "Known", 5);  // too short to keep
+        const QStringList countries{"Brazil", "Japan", "Belgium", "Chile", "Ghana",
+                                    "Peru", "Norway", "Kenya", "India", "Mexico"};
+        for (int i = 0; i < countries.size(); ++i) {
+            Listen r;
+            r.start = at(11, 10 + i, 14);
+            r.seconds = 600;
+            r.path = QString("radio:station-%1").arg(i);
+            r.kind = "radio";
+            r.title = "Station " + QString::number(i);
+            r.album = "Station " + QString::number(i);
+            r.country = countries[i];
+            log.record(r);
+        }
+        // The history is private to you.
+        const QFileInfo month(state.filePath("listens/2026-11.jsonl"));
+        QVERIFY(month.exists());
+        QCOMPARE(month.permissions() & (QFile::ReadGroup | QFile::ReadOther), QFileDevice::Permissions());
+
+        Recap recap(&log);
+        recap.setToday(QDate(2026, 12, 7));
+        const QJsonObject r = recap.json("month", "2026-11");
+        QCOMPARE(r.value("label").toString(), QLocale().standaloneMonthName(11) + " 2026");
+        QVERIFY(r.value("complete").toBool());
+        QVERIFY(r.value("eligible").toBool());
+        QCOMPARE(r.value("plays").toInt(), 15);
+        QCOMPARE(r.value("minutes").toInt(), (15 * 240 + 10 * 600) / 60);
+        QCOMPARE(r.value("days").toInt(), 3 + 10);
+        QCOMPARE(r.value("streak").toInt(), 10);  // the radio days, 10th to 19th
+        QCOMPARE(r.value("change").toInt(), int(std::round(100.0 * ((15 * 240 + 10 * 600) - 15 * 240) / (15 * 240))));
+        QCOMPARE(r.value("songs").toArray()[0].toObject().value("name").toString(), QString("Loop"));
+        QCOMPARE(r.value("artists").toArray()[0].toObject().value("name").toString(), QString("Known"));
+        QCOMPARE(r.value("intro").toObject().value("title").toString(), QString("First"));
+        QCOMPARE(r.value("onRepeat").toObject().value("plays").toInt(), 4);
+        QCOMPARE(r.value("peakDay").toObject().value("date").toString(), QString("2026-11-04"));
+        QCOMPARE(r.value("discoveries").toObject().value("count").toInt(), 1);  // Newcomer; Known was heard in October
+        QCOMPARE(r.value("genres").toArray()[0].toObject().value("name").toString(), QString("Jazz"));
+        QCOMPARE(r.value("tempo").toInt(), 100);
+        QCOMPARE(r.value("radio").toObject().value("countryCount").toInt(), 10);
+        QCOMPARE(r.value("persona").toObject().value("name").toString(), QString("Globetrotter"));
+        QCOMPARE(r.value("clock").toArray()[23].toInt(), (240 + 4 * 240) / 60);
+        QCOMPARE(r.value("previous").toString(), QString("2026-10"));
+        QCOMPARE(r.value("next").toString(), QString("2026-12"));
+        QCOMPARE(recap.topPaths("month", "2026-11").first(), QString("/music/Newcomer/Loop.flac"));
+
+        // October alone is just enough; September has nothing.
+        QVERIFY(recap.json("month", "2026-10").value("eligible").toBool());
+        QVERIFY(!recap.json("month", "2026-10").contains("previous"));
+        QVERIFY(!recap.json("month", "2026-10").contains("discoveries"));  // nothing earlier to be new against
+        QVERIFY(!recap.json("month", "2026-09").value("eligible").toBool());
+        // Quarters and years hold both months; December is "so far".
+        const QJsonObject q = recap.json("quarter", "2026-Q4");
+        QCOMPARE(q.value("plays").toInt(), 30);
+        QCOMPARE(q.value("from").toString(), QString("2026-10-01"));
+        QCOMPARE(q.value("to").toString(), QString("2026-12-31"));
+        QVERIFY(!q.value("complete").toBool());
+        QCOMPARE(recap.json("year", "2026").value("plays").toInt(), 30);
+        QCOMPARE(recap.json("all").value("plays").toInt(), 30);
+        QVERIFY(!recap.json("month").value("complete").toBool());
+
+        // Paused: nothing is written down.
+        log.setPaused(true);
+        song(at(11, 20, 12), "Secret", "Private");
+        QCOMPARE(recap.json("month", "2026-11").value("plays").toInt(), 15);
+        ListenLog again(state.path());
+        QVERIFY(again.paused());
+        log.setPaused(false);
+        // Forgetting a month takes its history and its recap.
+        QVERIFY(recap.command({"forget", "2026-10"}).value("ok").toBool());
+        QVERIFY(!QFile::exists(state.filePath("listens/2026-10.jsonl")));
+        QCOMPARE(recap.json("year", "2026").value("plays").toInt(), 15);
+        QVERIFY(recap.command({"forget", "all"}).value("ok").toBool());
+        QCOMPARE(recap.json("all").value("listens").toInt(), 0);
+    }
+
     void speedKeepsSongTime() {
         QTemporaryDir dir;
         const QString wav = dir.filePath("s.wav");
@@ -4827,6 +4934,22 @@ private slots:
         const QJsonArray found = QJsonDocument::fromJson(get("api/search?q=second").body).object().value("tracks").toArray();
         QCOMPARE(found.size(), 1);
         QVERIFY(!get("api/status").body.contains(secret));
+        // Recap goes to the phone without its file list.
+        ListenLog log(state.path());
+        Listen l;
+        l.start = QDateTime::currentSecsSinceEpoch() - 4000;
+        l.seconds = 3700;
+        l.path = one;
+        l.kind = "song";
+        l.title = "First Light";
+        l.counted = true;
+        log.record(l);
+        Recap recap(&log);
+        phone.setRecap(&recap);
+        const Net::Reply recapReply = get("api/recap?kind=month");
+        QCOMPARE(recapReply.status, 200);
+        QVERIFY(recapReply.body.contains("First Light"));
+        QVERIFY(!recapReply.body.contains("songPaths"));
 
         // Play by id: the phone never names a file.
         QCOMPARE(post("playSongs", {{"ids", QJsonArray{tracks[0].toObject().value("id"), tracks[1].toObject().value("id")}},

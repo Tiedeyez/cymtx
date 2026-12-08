@@ -796,5 +796,109 @@
   "Drag to spin, scroll to zoom. Bigger: on more songs.": "Arrastra para girar, desplaza para ampliar. Más grande: en más canciones.",
   "Drag to spin, scroll to zoom. Oldest at the top, newest at the bottom.": "Arrastra para girar, desplaza para ampliar. Lo más antiguo arriba, lo más nuevo abajo.",
   "Drag to spin, scroll to zoom. A to Z from top to bottom.": "Arrastra para girar, desplaza para ampliar. De la A a la Z de arriba abajo.",
-  "Drag to spin, scroll to zoom. Most played at the top.": "Arrastra para girar, desplaza para ampliar. Lo más escuchado arriba."
+  "Drag to spin, scroll to zoom. Most played at the top.": "Arrastra para girar, desplaza para ampliar. Lo más escuchado arriba.",
+  "%1:00, %n minutes": {
+    "one": "%1:00, %n minuto",
+    "other": "%1:00, %n minutos"
+  },
+  "%1% less than %2": "%1% menos que %2",
+  "%1% more than %2": "%1% más que %2",
+  "%1% of your listening was after 10 pm.": "El %1% de lo que escuchaste fue después de las 22:00.",
+  "%1% of your listening was between 5 and 9 am.": "El %1% de lo que escuchaste fue entre las 5 y las 9.",
+  "%1 to %2 %3": "%1 a %2 %3",
+  "%1 was a quarter or more of your plays.": "%1 fue un cuarto o más de tus reproducciones.",
+  "A bit of everything, no one habit ahead of the rest.": "Un poco de todo, sin un hábito por delante de los demás.",
+  "All-Rounder": "Todoterreno",
+  "All time": "Desde siempre",
+  "A recap starts at an hour of listening. %1 so far: %2 minutes.": "Un resumen empieza con una hora de escucha. %1 hasta ahora: %2 minutos.",
+  "Couldn't save the image.": "No se pudo guardar la imagen.",
+  "Deep Diver": "Buceador",
+  "Early Bird": "Madrugador",
+  "Explorer": "Explorador",
+  "Forget %1": "Olvidar %1",
+  "Forget %1?": "¿Olvidar %1?",
+  "Forget all listening history": "Olvidar todo el historial de escucha",
+  "Forget all listening history?": "¿Olvidar todo el historial de escucha?",
+  "Globetrotter": "Trotamundos",
+  "History…": "Historial…",
+  "Later": "Después",
+  "Listening history is paused: nothing you play is written down until you resume it.": "El historial de escucha está en pausa: no se anota nada de lo que suena hasta que lo reanudes.",
+  "Made the playlist “Recap · %1” with your %n top songs.": {
+    "one": "Lista «Resumen · %1» creada con tu canción más escuchada.",
+    "other": "Lista «Resumen · %1» creada con tus %n canciones más escuchadas."
+  },
+  "Make a playlist": "Crear una lista",
+  "Minutes listened": "Minutos escuchados",
+  "Month": "Mes",
+  "Most heard: %1": "La más escuchada: %1",
+  ", mostly %1": ", sobre todo %1",
+  "Most played: %1": "El más escuchado: %1",
+  "%n artists": {
+    "one": "%n artista",
+    "other": "%n artistas"
+  },
+  "%n artists were new to you.": {
+    "one": "%n artista era nuevo para ti.",
+    "other": "%n artistas eran nuevos para ti."
+  },
+  "%n countries": {
+    "one": "%n país",
+    "other": "%n países"
+  },
+  "%n days": {
+    "one": "%n día",
+    "other": "%n días"
+  },
+  "%n days in a row at best": {
+    "one": "%n día seguido como máximo",
+    "other": "%n días seguidos como máximo"
+  },
+  "New to you": "Nuevo para ti",
+  "Night Owl": "Noctámbulo",
+  "%n minutes": {
+    "one": "%n minuto",
+    "other": "%n minutos"
+  },
+  "Not enough listening yet": "Aún no hay suficiente escucha",
+  "%n times on %1": {
+    "one": "%n vez el %1",
+    "other": "%n veces el %1"
+  },
+  "On repeat": "En bucle",
+  "On Repeat": "En Bucle",
+  "Pause listening history": "Pausar el historial de escucha",
+  "Quarter": "Trimestre",
+  "Recap": "Resumen",
+  "Recap · %1": "Resumen · %1",
+  "Resume listening history": "Reanudar el historial de escucha",
+  "Save as image": "Guardar como imagen",
+  "Saved to %1": "Guardado en %1",
+  " (so far)": " (hasta ahora)",
+  "Steady Rotation": "Rotación constante",
+  "The average beat of what you played": "El pulso medio de lo que escuchaste",
+  "The first song": "La primera canción",
+  "The listening history for this goes for good, and its recap with it. Play counts in Most played stay.": "El historial de escucha de este periodo se borra para siempre, y su resumen con él. Los recuentos de Más escuchadas se quedan.",
+  "Top albums": "Álbumes principales",
+  "Top artists": "Artistas principales",
+  "Top genres": "Géneros principales",
+  "Top songs": "Canciones principales",
+  "When you listen": "Cuándo escuchas",
+  "Worked out on this computer from your listening history, which never leaves it.": "Calculado en este ordenador a partir de tu historial de escucha, que nunca sale de él.",
+  "You listened %n days in a row.": {
+    "one": "Escuchaste %n día seguido.",
+    "other": "Escuchaste %n días seguidos."
+  },
+  "You played %1 %n times.": {
+    "one": "Pusiste %1 %n vez.",
+    "other": "Pusiste %1 %n veces."
+  },
+  "Your %1 recap is ready: open Recap to see it.": "Tu resumen de %1 está listo: abre Resumen para verlo.",
+  "Your biggest day": "Tu día más grande",
+  "Your listening persona": "Tu perfil de escucha",
+  "Your radio visited %n countries.": {
+    "one": "Tu radio visitó %n país.",
+    "other": "Tu radio visitó %n países."
+  },
+  "Your tempo": "Tu tempo",
+  "the same days of %1": "los mismos días de %1"
 }

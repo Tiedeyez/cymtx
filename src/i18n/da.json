@@ -796,5 +796,109 @@
   "Drag to spin, scroll to zoom. Bigger: on more songs.": "Træk for at dreje, rul for at zoome. Større: på flere sange.",
   "Drag to spin, scroll to zoom. Oldest at the top, newest at the bottom.": "Træk for at dreje, rul for at zoome. Ældste øverst, nyeste nederst.",
   "Drag to spin, scroll to zoom. A to Z from top to bottom.": "Træk for at dreje, rul for at zoome. A til Å oppefra og ned.",
-  "Drag to spin, scroll to zoom. Most played at the top.": "Træk for at dreje, rul for at zoome. Mest spillet øverst."
+  "Drag to spin, scroll to zoom. Most played at the top.": "Træk for at dreje, rul for at zoome. Mest spillet øverst.",
+  "%1:00, %n minutes": {
+    "one": "%1:00, %n minut",
+    "other": "%1:00, %n minutter"
+  },
+  "%1% less than %2": "%1% mindre end %2",
+  "%1% more than %2": "%1% mere end %2",
+  "%1% of your listening was after 10 pm.": "%1% af din lytning var efter kl. 22.",
+  "%1% of your listening was between 5 and 9 am.": "%1% af din lytning var mellem kl. 5 og 9.",
+  "%1 to %2 %3": "%1 til %2 %3",
+  "%1 was a quarter or more of your plays.": "%1 var en fjerdedel eller mere af dine afspilninger.",
+  "A bit of everything, no one habit ahead of the rest.": "Lidt af det hele, ingen vane foran de andre.",
+  "All-Rounder": "Altmuligmand",
+  "All time": "Altid",
+  "A recap starts at an hour of listening. %1 so far: %2 minutes.": "Et tilbageblik begynder ved en times lytning. %1 indtil nu: %2 minutter.",
+  "Couldn't save the image.": "Billedet kunne ikke gemmes.",
+  "Deep Diver": "Dybdedykker",
+  "Early Bird": "Morgenfugl",
+  "Explorer": "Opdagelsesrejsende",
+  "Forget %1": "Glem %1",
+  "Forget %1?": "Glem %1?",
+  "Forget all listening history": "Glem al lyttehistorik",
+  "Forget all listening history?": "Glem al lyttehistorik?",
+  "Globetrotter": "Globetrotter",
+  "History…": "Historik…",
+  "Later": "Senere",
+  "Listening history is paused: nothing you play is written down until you resume it.": "Lyttehistorikken er sat på pause: intet du spiller bliver skrevet ned, før du genoptager den.",
+  "Made the playlist “Recap · %1” with your %n top songs.": {
+    "one": "Lavede playlisten “Tilbageblik · %1” med din mest spillede sang.",
+    "other": "Lavede playlisten “Tilbageblik · %1” med dine %n mest spillede sange."
+  },
+  "Make a playlist": "Lav en playliste",
+  "Minutes listened": "Minutter lyttet",
+  "Month": "Måned",
+  "Most heard: %1": "Mest hørt: %1",
+  ", mostly %1": ", mest %1",
+  "Most played: %1": "Mest spillet: %1",
+  "%n artists": {
+    "one": "%n kunstner",
+    "other": "%n kunstnere"
+  },
+  "%n artists were new to you.": {
+    "one": "%n kunstner var ny for dig.",
+    "other": "%n kunstnere var nye for dig."
+  },
+  "%n countries": {
+    "one": "%n land",
+    "other": "%n lande"
+  },
+  "%n days": {
+    "one": "%n dag",
+    "other": "%n dage"
+  },
+  "%n days in a row at best": {
+    "one": "højst %n dag i træk",
+    "other": "højst %n dage i træk"
+  },
+  "New to you": "Nyt for dig",
+  "Night Owl": "Natugle",
+  "%n minutes": {
+    "one": "%n minut",
+    "other": "%n minutter"
+  },
+  "Not enough listening yet": "Ikke nok lytning endnu",
+  "%n times on %1": {
+    "one": "%n gang %1",
+    "other": "%n gange %1"
+  },
+  "On repeat": "På repeat",
+  "On Repeat": "På Repeat",
+  "Pause listening history": "Sæt lyttehistorik på pause",
+  "Quarter": "Kvartal",
+  "Recap": "Tilbageblik",
+  "Recap · %1": "Tilbageblik · %1",
+  "Resume listening history": "Genoptag lyttehistorik",
+  "Save as image": "Gem som billede",
+  "Saved to %1": "Gemt i %1",
+  " (so far)": " (indtil nu)",
+  "Steady Rotation": "Fast rotation",
+  "The average beat of what you played": "Det gennemsnitlige tempo i det, du spillede",
+  "The first song": "Den første sang",
+  "The listening history for this goes for good, and its recap with it. Play counts in Most played stay.": "Lyttehistorikken for perioden slettes for altid, og tilbageblikket med den. Afspilningstal i Mest spillet bliver.",
+  "Top albums": "Topalbum",
+  "Top artists": "Topkunstnere",
+  "Top genres": "Topgenrer",
+  "Top songs": "Topsange",
+  "When you listen": "Hvornår du lytter",
+  "Worked out on this computer from your listening history, which never leaves it.": "Regnet ud på denne computer ud fra din lyttehistorik, som aldrig forlader den.",
+  "You listened %n days in a row.": {
+    "one": "Du lyttede %n dag i træk.",
+    "other": "Du lyttede %n dage i træk."
+  },
+  "You played %1 %n times.": {
+    "one": "Du spillede %1 %n gang.",
+    "other": "Du spillede %1 %n gange."
+  },
+  "Your %1 recap is ready: open Recap to see it.": "Dit tilbageblik for %1 er klar: åbn Tilbageblik for at se det.",
+  "Your biggest day": "Din største dag",
+  "Your listening persona": "Din lytterprofil",
+  "Your radio visited %n countries.": {
+    "one": "Din radio besøgte %n land.",
+    "other": "Din radio besøgte %n lande."
+  },
+  "Your tempo": "Dit tempo",
+  "the same days of %1": "de samme dage i %1"
 }

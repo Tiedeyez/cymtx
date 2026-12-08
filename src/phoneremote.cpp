@@ -21,6 +21,7 @@
 #include "playlists.h"
 #include "podcasts.h"
 #include "radio.h"
+#include "recap.h"
 #include "theme.h"
 #include "player.h"
 #include "safety.h"
@@ -407,6 +408,13 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
                     {"traveling", m_radio->traveling()}, {"place", m_radio->travelPlace()},
                     {"minutes", m_radio->travelMinutes()}};
         }
+        if (rest == "api/recap" && m_recap) {
+            const QString kind = query.queryItemValue("kind");
+            QJsonObject r = m_recap->json(QStringList{"month", "quarter", "year", "all"}.contains(kind) ? kind : "month",
+                                          query.queryItemValue("key").left(16));
+            r.remove("songPaths");  // files stay on the computer
+            return r;
+        }
         if (rest == "api/podcasts" && m_podcasts) {
             auto pick = [](const QVariantList &list, std::initializer_list<const char *> keys, int cap) {
                 QJsonArray out;
@@ -537,6 +545,14 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             m_radio->enqueue(s);
         else
             m_radio->toggleFavourite(s);
+    } else if (cmd == "recapPlaylist" && m_recap && m_playlists) {
+        const QString kind = in.value("kind").toString(), key = in.value("key").toString().left(16);
+        const QStringList paths = m_recap->topPaths(kind, key);
+        if (paths.isEmpty()) {
+            status = 404;
+            return {{"error", "no songs in that recap"}};
+        }
+        m_playlists->create(tr("Recap · %1").arg(m_recap->json(kind, key).value("label").toString()), paths);
     } else if (cmd == "radioTravel" && m_radio && value.isBool())
         m_radio->travel(value.toBool());
     else if (cmd == "radioTravelMinutes" && m_radio && value.isDouble())

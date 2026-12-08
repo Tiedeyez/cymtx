@@ -203,6 +203,14 @@ const VIEWS = {
   async library() {
     heading("Library");
     const wrap = h("div", {});
+    // Recap: last month's in the first week of a month, this month's after.
+    const now = new Date();
+    const recapKey = now.getDate() <= 7
+      ? (d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0"))(new Date(now.getFullYear(), now.getMonth() - 1, 1))
+      : "";
+    wrap.append(h("button", { class: "recapBanner", onclick: () => push({ view: "recap", kind: "month", key: recapKey }) },
+      h("strong", { text: "Your Recap" }),
+      h("span", { text: "Your listening by month, quarter and year, worked out on your computer." })));
     const search = h("input", { class: "search", type: "search", placeholder: "Search your music", value: libraryQuery,
       "aria-label": "Search your music", enterkeyhint: "search" });
     const seg = h("div", { class: "segments", role: "group", "aria-label": "Show" },
@@ -282,6 +290,66 @@ const VIEWS = {
         h("button", { class: "pill", onclick: () => playSongs({ album: a.id }, 0, true) }, icon("shuffle"), h("span", { text: "Shuffle" })),
         h("button", { class: "icon", "aria-label": "More for this album", onclick: () => albumActions(a) }, icon("more"))),
       h("ol", { class: "list" }, d.tracks.map((t, i) => songRow(t, i, d.tracks, { album: a.id, numbers: true }))));
+  },
+
+  async recap(route) {
+    const kind = route.kind || "month";
+    const r = await get(`api/recap?kind=${kind}&key=${encodeURIComponent(route.key || "")}`);
+    heading("Recap");
+    const go = (k, key) => { route.kind = k; route.key = key || ""; render(); };
+    const n = v => Number(v || 0).toLocaleString();
+    const dayName = iso => iso ? new Date(iso + "T12:00:00").toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" }) : "";
+    const card = (cls, ...kids) => h("section", { class: "rcard " + cls }, ...kids);
+    const list = (title, items) => items && items.length ? card("", h("h3", { text: title }),
+      h("ol", { class: "rlist" }, items.map((t, i) => h("li", {},
+        h("span", { class: "rank", text: String(i + 1) }), art(t.cover, t.name, "thumb"),
+        h("span", { class: "body" }, h("span", { class: "t", text: t.name }),
+          h("span", { class: "s", text: [t.sub, t.plays + " plays"].filter(Boolean).join(" · ") })))))) : null;
+    const parts = [
+      h("div", { class: "segments", role: "group", "aria-label": "Period" },
+        ...[["month", "Month"], ["quarter", "Quarter"], ["year", "Year"], ["all", "All time"]].map(([k, label]) =>
+          h("button", { "aria-pressed": String(kind === k), text: label, onclick: () => go(k, "") }))),
+      h("div", { class: "rnav" },
+        h("button", { class: "icon", "aria-label": "Earlier", disabled: !r.previous, onclick: () => go(kind, r.previous) }, icon("back")),
+        h("strong", { text: r.label + (r.complete || kind === "all" ? "" : " (so far)") }),
+        h("button", { class: "icon flip", "aria-label": "Later", disabled: !r.next, onclick: () => go(kind, r.next) }, icon("back"))),
+    ];
+    if (!r.eligible) {
+      parts.push(card("", h("h3", { text: "Not enough listening yet" }),
+        h("p", { class: "muted", text: `A recap starts at an hour of listening. So far: ${n(r.minutes)} minutes.` })));
+      return h("div", {}, ...parts);
+    }
+    parts.push(
+      card("rhero", h("p", { text: "Minutes listened" }), h("div", { class: "huge", text: n(r.minutes) }),
+        h("p", { text: [`${n(r.plays)} plays`, `${r.days} days`, r.streak > 1 ? `${r.streak} days in a row` : null].filter(Boolean).join(" · ") }),
+        r.change !== undefined ? h("p", { text: r.change >= 0 ? `${r.change}% more than ${r.previousLabel}` : `${-r.change}% less than ${r.previousLabel}` }) : null),
+      card("persona", h("p", { text: "Your listening persona" }), h("div", { class: "big", text: r.persona.name }), h("p", { text: r.persona.why })),
+      list("Top songs", r.songs), list("Top artists", r.artists), list("Top albums", r.albums),
+      r.intro ? card("", h("h3", { text: "The first song" }), h("div", { class: "big", text: r.intro.title }),
+        h("p", { class: "muted", text: [r.intro.artist, dayName(r.intro.date)].filter(Boolean).join(" · ") })) : null,
+      r.peakDay ? card("", h("h3", { text: "Your biggest day" }), h("div", { class: "big", text: dayName(r.peakDay.date) }),
+        h("p", { class: "muted", text: `${r.peakDay.minutes} minutes` + (r.peakDay.song ? `, mostly ${r.peakDay.song.title}` : "") })) : null,
+      r.onRepeat ? card("", h("h3", { text: "On repeat" }), h("div", { class: "big", text: r.onRepeat.title }),
+        h("p", { class: "muted", text: `${r.onRepeat.plays} times on ${dayName(r.onRepeat.date)}` })) : null,
+      r.discoveries && r.discoveries.count ? card("", h("h3", { text: "New to you" }), h("div", { class: "big", text: `${r.discoveries.count} artists` }),
+        h("p", { class: "muted", text: r.discoveries.artists.map(a => a.name).join(" · ") })) : null,
+      r.tempo ? card("", h("h3", { text: "Your tempo" }), h("div", { class: "big", text: `${r.tempo} BPM` }),
+        h("p", { class: "muted", text: "The average beat of what you played" })) : null,
+      r.genres && r.genres.length ? card("", h("h3", { text: "Top genres" }),
+        h("p", { class: "muted", text: r.genres.map(g => `${g.name} ${g.share}%`).join(" · ") })) : null,
+      clockCard(r.clock),
+      r.radio && r.radio.minutes ? card("", h("h3", { text: "Radio" }),
+        h("div", { class: "big", text: r.radio.countryCount > 1 ? `${r.radio.countryCount} countries` : `${r.radio.minutes} minutes` }),
+        h("p", { class: "muted", text: r.radio.countries.map(c => c.name).join(" · ") }),
+        r.radio.stations.length ? h("p", { class: "muted", text: "Most heard: " + r.radio.stations[0].name }) : null) : null,
+      r.podcasts && r.podcasts.minutes ? card("", h("h3", { text: "Podcasts" }), h("div", { class: "big", text: `${r.podcasts.minutes} minutes` }),
+        h("p", { class: "muted", text: r.podcasts.shows.map(s => s.name).join(" · ") })) : null,
+      h("div", { class: "buttons" },
+        r.songs.length ? h("button", { class: "pill primary", text: "Make a playlist", onclick: async () => {
+          if (await post("recapPlaylist", { kind, key: r.key })) toast("Playlist made: Recap · " + r.label);
+        } }) : null),
+      h("p", { class: "note", text: "Worked out on your computer from the listening history CymtX keeps there. Screenshot a card to share it." }));
+    return h("div", {}, ...parts.filter(Boolean));
   },
 
   async playlists() {
@@ -454,6 +522,15 @@ const VIEWS = {
       h("p", { class: "note", text: `${(s.library || {}).songs || 0} songs · ${(s.library || {}).albums || 0} albums on your computer.` }));
   },
 };
+
+function clockCard(clock) {
+  if (!clock || !clock.some(v => v > 0)) return null;
+  const peak = Math.max(...clock, 1);
+  const bars = h("div", { class: "clock", role: "img", "aria-label": "Minutes by hour of the day" });
+  clock.forEach(v => { const b = h("span", {}); b.style.height = Math.max(3, Math.round(100 * v / peak)) + "%"; bars.append(b); });
+  return h("section", { class: "rcard" }, h("h3", { text: "When you listen" }), bars,
+    h("div", { class: "clockAxis" }, ...["0:00", "6:00", "12:00", "18:00", "23:00"].map(t => h("span", { text: t }))));
+}
 
 function albumGrid(grid, list) {
   // Draws as you scroll: a big library stays quick.
