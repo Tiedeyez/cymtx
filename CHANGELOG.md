@@ -3,7 +3,7 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
-## Unreleased
+## 1.3.0 (not released yet)
 
 - **Internet radio.** About 50,000 live stations from radio-browser.info,
   searchable by name, genre and country, with favourites. A station's song
