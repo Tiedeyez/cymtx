@@ -11,6 +11,9 @@ import CymtX
 Item {
     id: root
     property var items: []
+    // On the Songs page: items are songs, hubs are everyone credited on
+    // them, sized by their songs, linked when they share a song; no covers.
+    property bool songs: false
     signal openAlbum(string albumId)
     signal searchFor(string text)
 
@@ -32,20 +35,37 @@ Item {
         // get a hub of their own, linked to it.
         const byArtist = {}, order = [], credits = []
         const hubOf = k => { if (!(k in byArtist)) { byArtist[k] = []; order.push(k) } return k }
-        for (const it of items.slice(0, maxAlbums)) {
-            const names = Style.credited(it.artist)
-            byArtist[hubOf(names[0])].push(it)
-            for (const other of names.slice(1)) { hubOf(other); credits.push([names[0], other]) }
+        let groups
+        if (songs) {
+            const by = {}
+            for (const t of items) {
+                const names = t.credits || []
+                for (const n of names) {
+                    const k = n.toLowerCase()
+                    ;(by[k] || (by[k] = { name: n, albums: [], size: 0, plays: 0 })).size++
+                    by[k].plays += t.plays
+                }
+                for (let i = 0; i < names.length; ++i)
+                    for (let j = i + 1; j < names.length; ++j)
+                        credits.push([by[names[i].toLowerCase()].name, by[names[j].toLowerCase()].name])
+            }
+            groups = Object.values(by).sort((a, b) => b.size - a.size).slice(0, maxHubs)
+        } else {
+            for (const it of items.slice(0, maxAlbums)) {
+                const names = Style.credited(it.artist)
+                byArtist[hubOf(names[0])].push(it)
+                for (const other of names.slice(1)) { hubOf(other); credits.push([names[0], other]) }
+            }
+            groups = order.map(k => ({ name: k, albums: byArtist[k] }))
+            groups.sort((a, b) => b.albums.length - a.albums.length)
+            groups = groups.slice(0, maxHubs)
         }
-        let groups = order.map(k => ({ name: k, albums: byArtist[k] }))
-        groups.sort((a, b) => b.albums.length - a.albums.length)
-        groups = groups.slice(0, maxHubs)
 
         // Each hub's albums sit on rings around it: these are their homes.
         const step = node + 10
         const home = []
         for (const g of groups) {
-            g.r = 20 + 5 * Math.sqrt(g.albums.length)
+            g.r = songs ? 16 + 3.2 * Math.sqrt(g.size) : 20 + 5 * Math.sqrt(g.albums.length)
             let ring = g.r + 16 + node / 2, left = g.albums.length, first = true
             while (left > 0) {
                 const n = Math.min(Math.max(1, Math.floor(2 * Math.PI * ring / step)), left)
@@ -70,14 +90,15 @@ Item {
         }
         for (const [a, b] of credits)
             if (a in index && b in index) bump(index[a], index[b])
-        // Who appears on whose songs: a guest credit naming another hub.
-        const pats = groups.map(g => g.name.length >= 3
-            ? new RegExp("(^|[^a-z0-9])" + g.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])", "i")
-            : null)
-        groups.forEach((g, gi) => {
+        // Who appears on whose songs: a song credit naming another hub.
+        const byLower = {}
+        groups.forEach((g, gi) => byLower[g.name.toLowerCase()] = gi)
+        if (!songs) groups.forEach((g, gi) => {
             for (const a of g.albums)
-                for (const guest of a.guests || [])
-                    pats.forEach((p, hi) => { if (hi !== gi && p && p.test(guest)) bump(gi, hi) })
+                for (const name in a.credits || {}) {
+                    const hi = byLower[name.toLowerCase()]
+                    if (hi !== undefined) bump(gi, hi)
+                }
         })
         let most = 1
         for (const k in weight) most = Math.max(most, weight[k])
@@ -109,8 +130,8 @@ Item {
             // Start packed tight near the middle; collisions spread them out.
             const rr = 24 * Math.sqrt(gi), a = gi * golden
             st.hx[gi] = rr * Math.cos(a); st.hy[gi] = rr * Math.sin(a)
-            h.push({ name: g.name, r: g.r, R: g.R, count: g.albums.length,
-                     songs: g.albums.reduce((sum, a) => sum + a.tracks, 0) })
+            h.push({ name: g.name, r: g.r, R: g.R, count: songs ? g.size : g.albums.length,
+                     songs: songs ? g.size : g.albums.reduce((sum, a) => sum + a.tracks, 0) })
             for (const a of g.albums) {
                 st.hub[k] = gi
                 st.dx[k] = home[k][0]; st.dy[k] = home[k][1]
@@ -323,8 +344,10 @@ Item {
                 }
                 ToolTip.visible: lit && !hubDrag.active
                 ToolTip.delay: 250
-                ToolTip.text: Style.artistName(modelData.name) + "\n" + qsTr("%n albums", "", modelData.count)
-                              + " · " + qsTr("%n songs", "", modelData.songs) + "\n" + qsTr("Click to search for them")
+                ToolTip.text: Style.artistName(modelData.name) + "\n"
+                              + (root.songs ? qsTr("On %n songs", "", modelData.songs)
+                                            : qsTr("%n albums", "", modelData.count) + " · " + qsTr("%n songs", "", modelData.songs))
+                              + "\n" + qsTr("Click to search for them")
                 HoverHandler { id: hubHover; cursorShape: Qt.PointingHandCursor }
                 TapHandler { onTapped: root.searchFor(hub.modelData.name) }
                 DragHandler {

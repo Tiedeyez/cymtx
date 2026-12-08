@@ -728,16 +728,50 @@
   "Treemap": "Mapa de árbol",
   "Galaxy": "Galaxia",
   "Album views": "Vistas de álbumes",
-  "Show albums as: %1 (G)": "Ver álbumes como: %1 (G)",
-  "Albums as a grid, graph, cloud, timeline, treemap or galaxy": "Álbumes como cuadrícula, grafo, nube, línea de tiempo, mapa de árbol o galaxia",
   "Zoom out": "Alejar",
   "Zoom in": "Acercar",
   "Fit to window": "Ajustar a la ventana",
   "Click to search for them": "Haz clic para buscarlos",
   "No year": "Sin año",
-  "Bigger and nearer the middle: more songs and plays": "Más grande y más cerca del centro: más canciones y reproducciones",
   "Phone (the phone remote)": "Teléfono (el mando del teléfono)",
   "ffmpeg is missing, so CymtX can't play on the phone.": "Falta ffmpeg, así que CymtX no puede reproducir en el teléfono.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg no se inició, así que CymtX no puede reproducir en el teléfono.",
-  "The phone stream's encoder stopped.": "El codificador de la transmisión al teléfono se detuvo."
+  "The phone stream's encoder stopped.": "El codificador de la transmisión al teléfono se detuvo.",
+  "Albums or Songs: the next way to see them (grid or list, graph, cloud, galaxy...)": "Álbumes o Canciones: la siguiente forma de verlos (cuadrícula o lista, grafo, nube, galaxia...)",
+  "Everyone on the songs": "Todos en las canciones",
+  "Album artists": "Artistas del álbum",
+  "Nothing played yet. Play some music and the names you play most grow here.": "Aún no has reproducido nada. Pon música y los nombres que más escuchas crecerán aquí.",
+  "Now playing": "Sonando ahora",
+  "Today": "Hoy",
+  "This week": "Esta semana",
+  "This month": "Este mes",
+  "Earlier": "Antes",
+  "last %1": "última vez %1",
+  "Rediscover": "Redescubrir",
+  "Play 25 songs from the outermost ring: never played, or not for the longest": "Reproduce 25 canciones del anillo exterior: nunca escuchadas, o no desde hace más tiempo",
+  "Play an album from the outermost ring: never played, or not for the longest": "Reproduce un álbum del anillo exterior: nunca escuchado, o no desde hace más tiempo",
+  "Rings: when you last played it. Bigger: played more.": "Anillos: cuándo lo escuchaste por última vez. Más grande: más escuchado.",
+  "Show as: %1 (%2)": "Ver como: %1 (%2)",
+  "List": "Lista",
+  "Song views": "Vistas de canciones",
+  "On %n songs": {
+    "one": "En %n canción",
+    "other": "En %n canciones"
+  },
+  "Shares albums with %n others, lit in the cloud": {
+    "one": "Comparte álbumes con %n más, resaltado en la nube",
+    "other": "Comparte álbumes con %n más, resaltados en la nube"
+  },
+  "%n minutes ago": {
+    "one": "hace %n minuto",
+    "other": "hace %n minutos"
+  },
+  "%n hours ago": {
+    "one": "hace %n hora",
+    "other": "hace %n horas"
+  },
+  "%n days ago": {
+    "one": "hace %n día",
+    "other": "hace %n días"
+  }
 }

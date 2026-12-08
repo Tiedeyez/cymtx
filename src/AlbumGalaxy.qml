@@ -2,71 +2,149 @@ import QtQuick
 import QtQuick.Controls
 import CymtX
 
-// The library as a galaxy. Covers start on a sunflower spiral, the albums
-// with the most songs and plays biggest and nearest the core, and orbit it:
-// each is carried by a flow that turns faster near the middle (a flat
-// rotation curve, as real galaxies have), so the spiral slowly winds into
-// arms. Covers that meet bump apart, and a soft spring keeps each near its
-// own orbit. Throw one and it slings out and falls back into the flow. The
-// galaxy eases to a stop while the pointer is on a cover, so it can be read
-// and clicked.
+// Your listening, as a galaxy. What's playing sits in the core; around it,
+// rings by when you last played an album: today, this week, this month,
+// earlier, and out on the rim everything you've never played. Bigger means
+// played more; along each ring an artist's albums sit together. Albums
+// orbit (inner rings turn faster), bump apart, and can be thrown; when you
+// play one it falls inward to the core. Rediscover plays something from
+// the rim. The galaxy eases to a stop while the pointer is on a cover.
+// On the Songs page the same, song by song: a click plays the song.
 Item {
     id: root
     property var items: []
+    property bool songs: false
+    function idOf(it) { return songs ? it.path : it.albumId }
+    readonly property string coreId: songs ? player.currentPath : player.albumId
     signal openAlbum(string albumId)
 
     readonly property int maxAlbums: 1500
-    readonly property real speed: 22       // orbital speed at the rim, px/s
+    readonly property real speed: 20       // orbital speed, px/s
+    readonly property var bandNames: [qsTr("Now playing"), qsTr("Today"), qsTr("This week"),
+                                      qsTr("This month"), qsTr("Earlier"), qsTr("Never played")]
     property var stars: []
-    property var orbits: []
-    property real far: 1
-    property var s: null
-    property int hovering: 0       // covers under the pointer or focused
+    property var rings: []                 // {r, label, count, inner}
+    property var s: ({ n: 0, items: [], byId: {} })
+    property int hovering: 0
     onHoveringChanged: if (hovering === 0 && Style.motion) clock.awake = true
     onItemsChanged: build()
     Component.onCompleted: build()
+    Connections {
+        target: player
+        function onCurrentChanged() { if (root.s.coreId !== root.coreId) root.build() }
+    }
+
+    function bandOf(it, now) {
+        if (idOf(it) === coreId) return 0
+        if (!it.lastPlayed) return 5
+        const age = now - it.lastPlayed
+        return age < 86400 ? 1 : age < 7 * 86400 ? 2 : age < 30 * 86400 ? 3 : 4
+    }
 
     function build() {
-        const list = items.slice(0, maxAlbums)
-        const weight = it => it.tracks + it.plays
-        list.sort((a, b) => weight(b) - weight(a))
-        const most = Math.max(1, ...list.map(weight))
-        const golden = Math.PI * (3 - Math.sqrt(5))
-        const n = list.length
+        const now = Date.now() / 1000
+        // Songs: everything played, then as many of the rest as fit.
+        const list = songs ? items.filter(it => it.lastPlayed > 0 || idOf(it) === coreId)
+                                  .concat(items.filter(it => !it.lastPlayed && idOf(it) !== coreId)).slice(0, maxAlbums)
+                           : items.slice(0, maxAlbums)
+        const bands = [[], [], [], [], [], []]
+        for (const it of list) bands[bandOf(it, now)].push(it)
+        const most = Math.max(1, ...list.map(it => it.plays))
+        const sizeOf = songs ? (it, b) => b === 0 ? 112 : b === 5 ? 22 : 28 + 40 * Math.sqrt(it.plays / most)
+                             : (it, b) => b === 0 ? 132 : b === 5 ? 34 : 38 + 52 * Math.sqrt(it.plays / most)
+
+        // Each band is a few lanes wide, its albums in artist order along
+        // the lanes so an artist's albums sit together.
+        const out = [], ringList = []
+        let r = 0
+        bands.forEach((band, b) => {
+            if (!band.length) return
+            if (b === 0) {
+                out.push({ item: band[0], s: sizeOf(band[0], 0), r: 0, a: 0, band: 0 })
+                r = 66 + 40
+                ringList.push({ r: 0, label: bandNames[0], count: 1, band: 0 })
+                return
+            }
+            band.sort((x, y) => (x.artist || "").localeCompare(y.artist || "") || x.title.localeCompare(y.title))
+            const big = Math.max(...band.map(it => sizeOf(it, b)))
+            const step = big + 12
+            const inner = r + 30
+            let lane = inner + step / 2, left = band.length, k = 0
+            while (left > 0) {
+                const fit = Math.max(6, Math.floor(2 * Math.PI * lane / step))
+                const n = Math.min(fit, left)
+                for (let i = 0; i < n; ++i, ++k) {
+                    const it = band[k]
+                    out.push({ item: it, s: sizeOf(it, b), r: lane, a: 2 * Math.PI * (i / n) + lane * 0.01, band: b })
+                }
+                left -= n
+                if (left > 0) lane += step
+            }
+            // The rim may hold only some of the songs; its label counts them all.
+            const total = songs && b === 5 ? items.filter(it => !it.lastPlayed).length : band.length
+            ringList.push({ r: inner, label: bandNames[b], count: total, band: b })
+            r = lane + step / 2
+        })
+        const edge = r + 20
+
+        // Carry each album's motion over, so after a play it travels to its
+        // new ring instead of jumping; on first sight they fall in from far.
+        const old = s.byId, first = s.n === 0
+        const n = out.length
         const st = {
-            n: n, items: [], held: -1, hx: 0, hy: 0, time: 1,
+            n: n, items: [], byId: {}, ids: out.map(o => idOf(o.item)), coreId: coreId,
+            held: -1, hx: 0, hy: 0, time: 1,
             x: new Float64Array(n), y: new Float64Array(n), vx: new Float64Array(n), vy: new Float64Array(n),
             r0: new Float64Array(n), rad: new Float64Array(n), order: []
         }
-        const out = []
-        let area = 0, edge = 0
-        list.forEach((it, i) => {
-            const size = 28 + 68 * Math.sqrt(weight(it) / most)
-            const room = (size + 10) * (size + 10) * 1.15
-            area += room
-            const r = Math.sqrt(Math.max(0, area - room / 2) / Math.PI)
-            const a = i * golden
-            st.x[i] = r * Math.cos(a); st.y[i] = r * Math.sin(a)
-            st.r0[i] = r; st.rad[i] = size / 2 + 3
+        out.forEach((o, i) => {
+            st.r0[i] = o.r
+            st.rad[i] = o.s / 2 + 3
             st.order.push(i)
-            out.push({ item: it, s: size })
-            edge = Math.max(edge, r + size / 2)
+            const was = old[idOf(o.item)]
+            if (was && !first) {
+                st.x[i] = was.x; st.y[i] = was.y; st.vx[i] = was.vx; st.vy[i] = was.vy
+            } else {
+                const far = Style.motion ? 1.7 : 1
+                st.x[i] = o.r * far * Math.cos(o.a); st.y[i] = o.r * far * Math.sin(o.a)
+            }
         })
-        far = edge
         stars = []      // fresh delegates, registered with the new state
         s = st
-        orbits = [0.25, 0.5, 0.75, 1].map(f => f * edge)
+        rings = ringList
         stars = out
-        port.bounds = Qt.rect(-edge - 40, -edge - 40, 2 * edge + 80, 2 * edge + 80)
+        port.bounds = Qt.rect(-edge, -edge, 2 * edge, 2 * edge)
         draw()
-        clock.awake = Style.motion && n > 0
+        clock.awake = n > 0
+    }
+
+    // Play something from the farthest ring that has anything: never played
+    // first, then the longest ago.
+    function rediscover() {
+        const now = Date.now() / 1000
+        for (const b of [5, 4, 3]) {
+            const pool = items.filter(it => bandOf(it, now) === b)
+            if (!pool.length) continue
+            if (songs) {
+                // Twenty-five of them, in a random order.
+                const pick = pool.slice()
+                for (let i = pick.length - 1; i > 0; --i) {
+                    const j = Math.floor(Math.random() * (i + 1)); const t = pick[i]; pick[i] = pick[j]; pick[j] = t
+                }
+                player.playPaths(pick.slice(0, 25).map(it => it.path), 0)
+            } else {
+                player.playAlbum(pool[Math.floor(Math.random() * pool.length)].albumId, 0)
+            }
+            return
+        }
     }
 
     function step(st, dt) {
         const n = st.n, x = st.x, y = st.y, vx = st.vx, vy = st.vy, rad = st.rad
-        // Time slows to a stop under the pointer and picks up again after.
+        // Time slows to a stop on a cover and picks up again after.
         st.time += ((root.hovering > 0 && st.held < 0 ? 0 : 1) - st.time) * Math.min(1, dt * 4)
-        const t = st.time
+        const t = Style.motion ? st.time : 0
+        let fast = 0
         for (let i = 0; i < n; ++i) {
             if (i === st.held) {
                 vx[i] = (st.hx - x[i]) / dt; vy[i] = (st.hy - y[i]) / dt
@@ -74,15 +152,15 @@ Item {
                 continue
             }
             const r = Math.sqrt(x[i] * x[i] + y[i] * y[i]) || 1
-            // The flow: tangential speed `speed`, flattening to solid-body
-            // rotation inside the core so the middle doesn't whirl.
-            const v = Style.motion ? root.speed * Math.min(1, r / 120) * t : 0
+            // The flow: tangential speed `speed`, solid-body inside the core.
+            const v = st.r0[i] > 0 ? root.speed * Math.min(1, r / 140) * t : 0
             const fx = -y[i] / r * v, fy = x[i] / r * v
-            // Drag toward the flow, and a spring back to its own orbit.
-            const pull = (st.r0[i] - r) * 1.5
-            vx[i] += ((fx - vx[i]) * 1.2 + x[i] / r * pull) * dt
-            vy[i] += ((fy - vy[i]) * 1.2 + y[i] / r * pull) * dt
+            // Drag toward the flow, and a spring back to its own ring.
+            const pull = (st.r0[i] - r) * 2.2
+            vx[i] += ((fx - vx[i]) * 1.6 + x[i] / r * pull) * dt
+            vy[i] += ((fy - vy[i]) * 1.6 + y[i] / r * pull) * dt
             x[i] += vx[i] * dt; y[i] += vy[i] * dt
+            fast = Math.max(fast, Math.abs(vx[i] - fx) + Math.abs(vy[i] - fy) + Math.abs(st.r0[i] - r))
         }
         // Covers that overlap push apart (sweep by left edge).
         const order = st.order
@@ -107,7 +185,6 @@ Item {
                 if (i === st.held) { wi = 0; wj = 1 } else if (j === st.held) { wi = 1; wj = 0 }
                 x[i] -= dx * push * wi * 0.5; y[i] -= dy * push * wi * 0.5
                 x[j] += dx * push * wj * 0.5; y[j] += dy * push * wj * 0.5
-                // A soft bounce: they trade some of their approach speed.
                 const rel = ((vx[j] - vx[i]) * dx + (vy[j] - vy[i]) * dy) / d
                 if (rel < 0) {
                     const kx = dx / d * rel * 0.6, ky = dy / d * rel * 0.6
@@ -116,22 +193,21 @@ Item {
                 }
             }
         }
-        if (!Style.motion) {
-            // Without motion it doesn't orbit: anything moved settles home.
-            let still = true
-            for (let i = 0; i < n; ++i) if (Math.abs(vx[i]) + Math.abs(vy[i]) > 2) still = false
-            return !still || st.held >= 0
-        }
-        return t > 0.01 || st.held >= 0 || root.hovering === 0
+        // Orbiting never ends while shown; without motion it stops once
+        // everything is home.
+        if (Style.motion) return t > 0.01 || st.held >= 0 || root.hovering === 0
+        return fast > 1 || st.held >= 0
     }
 
     function draw() {
         const st = s
-        if (!st) return
+        const keep = {}
         for (let i = 0; i < st.n; ++i) {
             const it = st.items[i]
             if (it) { it.x = st.x[i] - it.width / 2; it.y = st.y[i] - it.height / 2 }
+            keep[st.ids[i]] = { x: st.x[i], y: st.y[i], vx: st.vx[i], vy: st.vy[i] }
         }
+        st.byId = keep
     }
 
     Sim {
@@ -145,18 +221,47 @@ Item {
         id: port
         anchors.fill: parent
 
+        // The rings, under the covers.
         Repeater {
-            model: root.orbits
+            model: root.rings
             delegate: Rectangle {
-                required property real modelData
-                x: -modelData
-                y: -modelData
-                width: modelData * 2
-                height: modelData * 2
-                radius: modelData
+                required property var modelData
+                visible: modelData.band > 0
+                x: -modelData.r
+                y: -modelData.r
+                width: modelData.r * 2
+                height: modelData.r * 2
+                radius: modelData.r
                 color: "transparent"
+                border.width: 2
+                border.color: modelData.band === 5 ? Style.line : Qt.alpha(Style.accent, 0.35)
+            }
+        }
+        // Each ring named on its top edge with how many it holds, over the covers.
+        Repeater {
+            model: root.rings
+            delegate: Rectangle {
+                id: tag
+                required property var modelData
+                z: 30
+                x: -width / 2
+                y: modelData.band > 0 ? -modelData.r - height / 2 : -96
+                width: label.implicitWidth + 18
+                height: label.implicitHeight + 8
+                radius: height / 2
+                color: Style.window
                 border.width: 1
-                border.color: Style.line
+                border.color: modelData.band === 5 ? Style.line : Style.accentText
+                Text {
+                    id: label
+                    anchors.centerIn: parent
+                    textFormat: Text.PlainText
+                    text: tag.modelData.band === 0 ? tag.modelData.label
+                          : tag.modelData.label + "  " + tag.modelData.count
+                    color: tag.modelData.band === 5 ? Style.muted : Style.accentText
+                    font.pixelSize: 18
+                    font.weight: Font.DemiBold
+                }
             }
         }
         Repeater {
@@ -168,7 +273,8 @@ Item {
                 Component.onCompleted: root.s.items[index] = star
                 width: modelData.s
                 height: modelData.s
-                z: dragging ? 10 : 0
+                z: dragging ? 10 : modelData.band === 0 ? 5 : 1
+                opacity: modelData.band === 5 && !lit ? 0.75 : 1
                 onLitChanged: root.hovering += lit ? 1 : -1
                 Component.onDestruction: if (lit) root.hovering -= 1
                 coverSize: modelData.s > 64 ? 256 : 128
@@ -176,9 +282,8 @@ Item {
                 albumId: modelData.item.albumId
                 title: modelData.item.title
                 artist: modelData.item.artist
-                detail: qsTr("%n songs", "", modelData.item.tracks)
-                        + (modelData.item.plays > 0 ? " · " + qsTr("%n plays", "", modelData.item.plays) : "")
-                onOpened: id => root.openAlbum(id)
+                detail: (root.songs ? modelData.item.album + "\n" : "") + root.lastText(modelData.item)
+                onOpened: id => root.songs ? player.playPaths([modelData.item.path], 0) : root.openAlbum(id)
                 onHeld: {
                     const st = root.s
                     st.held = index; st.hx = st.x[index]; st.hy = st.y[index]
@@ -198,13 +303,36 @@ Item {
             }
         }
     }
-    Text {
+
+    function lastText(it) {
+        const plays = it.plays > 0 ? qsTr("%n plays", "", it.plays) : qsTr("Never played")
+        if (!it.lastPlayed) return plays
+        const age = Date.now() / 1000 - it.lastPlayed
+        const when = age < 3600 ? qsTr("%n minutes ago", "", Math.max(1, Math.round(age / 60)))
+                   : age < 86400 ? qsTr("%n hours ago", "", Math.round(age / 3600))
+                   : qsTr("%n days ago", "", Math.round(age / 86400))
+        return plays + " · " + qsTr("last %1").arg(when)
+    }
+
+    Column {
         anchors.left: parent.left
         anchors.bottom: parent.bottom
         anchors.margins: 20
-        textFormat: Text.PlainText
-        text: qsTr("Bigger and nearer the middle: more songs and plays")
-        color: Style.muted
-        font.pixelSize: Style.fontSmall
+        spacing: 10
+        AccentButton {
+            text: qsTr("Rediscover")
+            visible: root.items.length > 0
+            onClicked: root.rediscover()
+            ToolTip.visible: hovered
+            ToolTip.delay: 400
+            ToolTip.text: root.songs ? qsTr("Play 25 songs from the outermost ring: never played, or not for the longest")
+                                     : qsTr("Play an album from the outermost ring: never played, or not for the longest")
+        }
+        Text {
+            textFormat: Text.PlainText
+            text: qsTr("Rings: when you last played it. Bigger: played more.")
+            color: Style.muted
+            font.pixelSize: Style.fontSmall
+        }
     }
 }

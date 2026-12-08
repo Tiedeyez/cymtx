@@ -26,7 +26,7 @@ FocusScope {
     function refresh() {
         if (view === 0) return
         const list = albums.snapshot()
-        const key = list.map(a => a.albumId + ":" + a.plays + ":" + a.tracks).join("|")
+        const key = list.map(a => a.albumId + ":" + a.plays + ":" + a.tracks + ":" + a.lastPlayed).join("|")
         if (key === shownKey) return
         shownKey = key
         snapshot = list
@@ -62,45 +62,13 @@ FocusScope {
             }
             Item { Layout.fillWidth: true }
             // The ways to see the library, as a row of tabs.
-            Row {
+            ViewTabs {
                 Layout.rightMargin: 12
-                spacing: 2
-                Accessible.role: Accessible.PageTabList
+                names: root.viewNames
+                current: root.view
+                key: "G"
+                onPicked: i => player.albumView = i
                 Accessible.name: qsTr("Album views")
-                Repeater {
-                    model: root.viewNames
-                    delegate: Rectangle {
-                        id: tab
-                        required property string modelData
-                        required property int index
-                        readonly property bool on: root.view === index
-                        width: tabText.implicitWidth + 22
-                        height: 34
-                        radius: Style.small
-                        color: on ? Style.accentFill : tabHover.hovered || activeFocus ? Style.hover : "transparent"
-                        Behavior on color { ColorAnimation { duration: Style.quick } }
-                        activeFocusOnTab: true
-                        Text {
-                            id: tabText
-                            anchors.centerIn: parent
-                            textFormat: Text.PlainText
-                            text: tab.modelData
-                            color: tab.on ? Style.accentInk : Style.text
-                            font.pixelSize: Style.fontBody
-                            font.weight: tab.on ? Font.Bold : Font.Normal
-                        }
-                        HoverHandler { id: tabHover; cursorShape: Qt.PointingHandCursor }
-                        TapHandler { onTapped: player.albumView = tab.index }
-                        Keys.onReturnPressed: player.albumView = index
-                        Keys.onSpacePressed: player.albumView = index
-                        ToolTip.visible: tabHover.hovered
-                        ToolTip.delay: 500
-                        ToolTip.text: qsTr("Show albums as: %1 (G)").arg(modelData)
-                        Accessible.role: Accessible.PageTab
-                        Accessible.name: modelData
-                        Accessible.checked: on
-                    }
-                }
             }
             ComboBox {
                 visible: root.view === 0
@@ -127,7 +95,7 @@ FocusScope {
                 sourceComponent: [null, graphView, cloudView, timelineView, treemapView, galaxyView][root.view]
             }
             Component { id: graphView; AlbumGraph { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
-            Component { id: cloudView; AlbumCloud { items: root.snapshot; onSearchFor: t => root.searchFor(t) } }
+            Component { id: cloudView; AlbumCloud { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
             Component { id: timelineView; AlbumTimeline { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }
             Component { id: treemapView; AlbumTreemap { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id); onSearchFor: t => root.searchFor(t) } }
             Component { id: galaxyView; AlbumGalaxy { items: root.snapshot; onOpenAlbum: id => root.openAlbum(id) } }

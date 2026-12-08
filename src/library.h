@@ -126,6 +126,12 @@ public:
     Track describe(const QString &path) const;
     Q_INVOKABLE QStringList albumPaths(const QString &id) const;
     Q_INVOKABLE QVariantMap albumInfo(const QString &id) const;
+    // Every song that credits `name` (its artist, a "feat." in its title, or
+    // its album artist), in library order; at most 5000.
+    Q_INVOKABLE QStringList pathsCrediting(const QString &name) const;
+    // The artists a song credits: its artist split on "&", ",", " x ",
+    // "feat." and the like, plus any "(feat. ...)" in its title.
+    static QStringList creditedOn(const Track &track);
 
     // Play statistics, kept locally.
     void recordPlay(const QString &path);
@@ -196,8 +202,10 @@ public:
     void setSort(int sort);
     Q_INVOKABLE QString idAt(int row) const;
     // Every shown album as a map (albumId, title, artist, year, tracks,
-    // duration, plays, guests), in the shown order, for the library maps;
-    // guests are the songs' other credited artists, at most 64 an album.
+    // duration, plays, lastPlayed in epoch seconds or 0, credits), in the
+    // shown order, for the library maps. credits maps each artist credited on
+    // the album's songs (Library::creditedOn) to how many songs credit them;
+    // at most 64 names an album.
     Q_INVOKABLE QVariantList snapshot() const;
 
 signals:
@@ -241,6 +249,11 @@ public:
     Q_INVOKABLE QStringList paths() const;
     Q_INVOKABLE QString pathAt(int row) const;
     Q_INVOKABLE int rowOf(const QString &path) const;
+    // Every shown song as a map (path, title, artist, albumId, album, year,
+    // duration, plays, lastPlayed in epoch seconds or 0, credits: the
+    // artists it credits, Library::creditedOn), for the Songs maps; at most
+    // `limit` songs.
+    Q_INVOKABLE QVariantList snapshot(int limit = 20000) const;
 
     static bool matches(const Track &track, const QStringList &words);
 

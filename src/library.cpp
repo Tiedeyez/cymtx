@@ -1017,6 +1017,49 @@ QString AlbumModel::idAt(int row) const {
     return row >= 0 && row < int(m_rows.size()) ? m_library->albums()[size_t(m_rows[size_t(row)])].id : QString();
 }
 
+QStringList Library::creditedOn(const Track &track) {
+    static const QRegularExpression split(QStringLiteral(R"(\s*(?:,|&|\s[x\x{00d7}]\s|\b(?:feat\.?|ft\.|featuring)\s)\s*)"),
+                                          QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression feat(QStringLiteral(R"([\(\[]\s*(?:feat\.?|ft\.?|featuring)\s+([^\)\]]+)[\)\]])"),
+                                         QRegularExpression::CaseInsensitiveOption);
+    static const QRegularExpression andWord(QStringLiteral(R"(\s+and\s+)"), QRegularExpression::CaseInsensitiveOption);
+    QStringList names;
+    const auto add = [&names](const QString &text, bool splitAnd) {
+        for (QString part : text.split(split, Qt::SkipEmptyParts))
+            for (QString name : splitAnd ? part.split(andWord, Qt::SkipEmptyParts) : QStringList{part}) {
+                // A credit cut out of "(feat. Drake (Remix))" keeps stray brackets.
+                name.remove(QRegularExpression(QStringLiteral(R"([\(\)\[\]])")));
+                name = name.trimmed();
+                if (name.size() >= 2 && name.size() <= 60 && !names.contains(name, Qt::CaseInsensitive))
+                    names << name;
+            }
+    };
+    add(track.artist.isEmpty() ? track.albumArtist : track.artist, false);
+    for (auto it = feat.globalMatch(track.title); it.hasNext();)
+        add(it.next().captured(1), true);
+    return names;
+}
+
+QStringList Library::pathsCrediting(const QString &name) const {
+    QStringList out;
+    if (name.trimmed().isEmpty())
+        return out;
+    for (const Track &t : m_tracks) {
+        bool hit = creditedOn(t).contains(name, Qt::CaseInsensitive);
+        if (!hit && !t.albumArtist.isEmpty() && t.albumArtist != t.artist) {
+            Track album;
+            album.artist = t.albumArtist;
+            hit = creditedOn(album).contains(name, Qt::CaseInsensitive);
+        }
+        if (hit) {
+            out << t.path;
+            if (out.size() >= 5000)
+                break;
+        }
+    }
+    return out;
+}
+
 QVariantList AlbumModel::snapshot() const {
     QVariantList out;
     out.reserve(qsizetype(m_rows.size()));
@@ -1025,17 +1068,29 @@ QVariantList AlbumModel::snapshot() const {
     for (int row : m_rows) {
         const Album &a = albums[size_t(row)];
         int plays = 0;
-        QStringList guests;
+        qint64 last = 0;
+        QVariantMap credits;
+        QHash<QString, QString> spelled;  // one spelling per name, whatever its case
         for (int t : a.tracks) {
             const Track &tr = tracks[size_t(t)];
             plays += m_library->playCount(tr.path);
-            if (guests.size() < 64 && !tr.artist.isEmpty() && tr.artist != a.artist && !guests.contains(tr.artist))
-                guests << tr.artist;
+            last = std::max(last, m_library->lastPlayed(tr.path));
+            for (const QString &name : Library::creditedOn(tr)) {
+                const QString key = name.toLower();
+                auto it = spelled.constFind(key);
+                if (it == spelled.constEnd()) {
+                    if (spelled.size() >= 64)
+                        continue;
+                    it = spelled.insert(key, name);
+                }
+                credits[*it] = credits.value(*it).toInt() + 1;
+            }
         }
         out << QVariantMap{{"albumId", a.id},   {"title", a.title},
                            {"artist", a.artist}, {"year", a.year},
                            {"tracks", int(a.tracks.size())}, {"duration", a.duration},
-                           {"plays", plays},     {"guests", guests}};
+                           {"plays", plays},     {"lastPlayed", last},
+                           {"credits", credits}};
     }
     return out;
 }
@@ -1088,6 +1143,29 @@ TrackModel::TrackModel(Library *library, QObject *parent) : QAbstractListModel(p
 QHash<int, QByteArray> TrackModel::roleNames() const {
     return {{PathRole, "path"},       {TitleRole, "title"},       {ArtistRole, "artist"}, {AlbumRole, "album"},
             {AlbumIdRole, "albumId"}, {DurationRole, "duration"}, {NumberRole, "number"}, {PlaysRole, "plays"}};
+}
+
+QVariantList TrackModel::snapshot(int limit) const {
+    QVariantList out;
+    const auto &tracks = m_library->tracks();
+    const auto &albums = m_library->albums();
+    QHash<QString, const Album *> byId;
+    for (const Album &a : albums)
+        byId.insert(a.id, &a);
+    for (int row : m_rows) {
+        if (out.size() >= limit)
+            break;
+        const Track &t = tracks[size_t(row)];
+        const Album *a = byId.value(t.albumId);
+        out << QVariantMap{{"path", t.path},       {"title", t.title},
+                           {"artist", t.artist.isEmpty() ? t.albumArtist : t.artist},
+                           {"albumId", t.albumId}, {"album", a ? a->title : t.album},
+                           {"year", t.year},       {"duration", t.duration},
+                           {"plays", m_library->playCount(t.path)},
+                           {"lastPlayed", m_library->lastPlayed(t.path)},
+                           {"credits", Library::creditedOn(t)}};
+    }
+    return out;
 }
 
 QVariant TrackModel::data(const QModelIndex &index, int role) const {

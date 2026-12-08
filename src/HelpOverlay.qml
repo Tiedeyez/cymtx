@@ -20,7 +20,7 @@ Rectangle {
         ["A", qsTr("Add the selected song to the queue")],
         ["/  Ctrl+F", qsTr("Search")],
         ["1 2 3 4 5 6 7", qsTr("Albums, Songs, Queue, Moments, Most played, Lost & Found, Library Doctor")],
-        ["G  Shift+G", qsTr("Albums as a grid, graph, cloud, timeline, treemap or galaxy")],
+        ["G  Shift+G", qsTr("Albums or Songs: the next way to see them (grid or list, graph, cloud, galaxy...)")],
         ["8  Ctrl+N", qsTr("Playlists, new playlist")],
         ["Alt+↑ ↓  Delete", qsTr("In a playlist: move or remove the selected song")],
         ["F", qsTr("Now Playing, full window")],

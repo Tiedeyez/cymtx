@@ -152,8 +152,8 @@ ApplicationWindow {
     Shortcut { sequence: "9"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(9) }
     Shortcut { sequence: "0"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.show(10) }
     Shortcut { sequence: "Ctrl+N"; context: Qt.ApplicationShortcut; enabled: !win.typing && !namePrompt.visible && !win.welcoming; onActivated: win.newPlaylist([]) }
-    Shortcut { sequence: "G"; context: Qt.ApplicationShortcut; enabled: win.free && win.view === 0 && !win.nowPlaying; onActivated: albumGrid.cycleView(1) }
-    Shortcut { sequence: "Shift+G"; context: Qt.ApplicationShortcut; enabled: win.free && win.view === 0 && !win.nowPlaying; onActivated: albumGrid.cycleView(-1) }
+    Shortcut { sequence: "G"; context: Qt.ApplicationShortcut; enabled: win.free && (win.view === 0 || win.view === 2) && !win.nowPlaying; onActivated: (win.view === 0 ? albumGrid : songsPage).cycleView(1) }
+    Shortcut { sequence: "Shift+G"; context: Qt.ApplicationShortcut; enabled: win.free && (win.view === 0 || win.view === 2) && !win.nowPlaying; onActivated: (win.view === 0 ? albumGrid : songsPage).cycleView(-1) }
     Shortcut { sequence: "F"; context: Qt.ApplicationShortcut; enabled: win.free; onActivated: win.nowPlaying = !win.nowPlaying }
     // L opens the lyrics, in Now Playing; again hides them.
     Shortcut {
@@ -294,36 +294,12 @@ ApplicationWindow {
                         onBack: win.show(0)
                         onOpenAlbum: id => win.openAlbum(id)
                     }
-                    FocusScope {
+                    SongsPage {
+                        id: songsPage
                         focus: win.view === 2
-                        ColumnLayout {
-                            anchors.fill: parent
-                            spacing: 0
-                            RowLayout {
-                                Layout.margins: 24
-                                Layout.bottomMargin: 12
-                                ScrambleText {
-                                    target: qsTr("Songs")
-                                    color: Style.text
-                                    font.pixelSize: Style.fontTitle
-                                    font.weight: Font.Bold
-                                }
-                                Text {
-                                    textFormat: Text.PlainText
-                                    Layout.leftMargin: 8
-                                    text: qsTr("%n songs", "", tracks.count)
-                                    color: Style.muted
-                                    font.pixelSize: Style.fontBody
-                                }
-                            }
-                            TrackList {
-                                Layout.fillWidth: true
-                                Layout.fillHeight: true
-                                focus: true
-                                model: win.view === 2 ? tracks : null
-                                onOpenAlbum: id => win.openAlbum(id)
-                            }
-                        }
+                        shown: win.view === 2
+                        onOpenAlbum: id => win.openAlbum(id)
+                        onSearchFor: text => sidebar.search.text = text
                     }
                     QueuePage { focus: win.view === 3 }
                     MomentsPage { focus: win.view === 4 }

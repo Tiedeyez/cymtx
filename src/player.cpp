@@ -512,6 +512,19 @@ void Player::setAlbumView(int view) {
     scheduleSave();
 }
 
+QStringList Player::songViewNames() {
+    return {"list", "graph", "cloud", "galaxy"};
+}
+
+void Player::setSongView(int view) {
+    view = std::clamp(view, 0, int(songViewNames().size()) - 1);
+    if (view == m_songView)
+        return;
+    m_songView = view;
+    emit settingsChanged();
+    scheduleSave();
+}
+
 void Player::setOnboarded(bool on) {
     if (on == m_onboarded)
         return;
@@ -1403,7 +1416,8 @@ void Player::save() {
                                  {"repeat", m_repeat}, {"normalize", m_normalize}, {"calm", m_calm},
                                  {"mono", m_mono}, {"speed", m_speed},
                                  {"visualName", visualNames().value(m_visualStyle)}, {"onboarded", m_onboarded},
-                                 {"albumView", albumViewNames().value(m_albumView)}}},
+                                 {"albumView", albumViewNames().value(m_albumView)},
+                                 {"songView", songViewNames().value(m_songView)}}},
         {"eq", QJsonObject{{"enabled", m_eqEnabled}, {"gains", gains}, {"preamp", m_eqPreamp},
                            {"preset", m_eqPreset}}},
         {"moments", moments}};
@@ -1437,6 +1451,7 @@ void Player::restore() {
     m_normalize = settings.value("normalize").toBool(true);
     m_calm = settings.value("calm").toBool(false);
     m_albumView = std::max(0, int(albumViewNames().indexOf(settings.value("albumView").toString())));
+    m_songView = std::max(0, int(songViewNames().indexOf(settings.value("songView").toString())));
     m_mono = settings.value("mono").toBool(false);
     m_speed = std::clamp(settings.value("speed").toDouble(1.0), 0.5, 2.0);
     m_onboarded = settings.value("onboarded").toBool(false);

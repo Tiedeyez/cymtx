@@ -728,16 +728,50 @@
   "Treemap": "Trækort",
   "Galaxy": "Galakse",
   "Album views": "Albumvisninger",
-  "Show albums as: %1 (G)": "Vis albummer som: %1 (G)",
-  "Albums as a grid, graph, cloud, timeline, treemap or galaxy": "Albummer som gitter, graf, sky, tidslinje, trækort eller galakse",
   "Zoom out": "Zoom ud",
   "Zoom in": "Zoom ind",
   "Fit to window": "Tilpas til vinduet",
   "Click to search for them": "Klik for at søge efter dem",
   "No year": "Intet år",
-  "Bigger and nearer the middle: more songs and plays": "Større og tættere på midten: flere sange og afspilninger",
   "Phone (the phone remote)": "Telefon (telefonfjernbetjeningen)",
   "ffmpeg is missing, so CymtX can't play on the phone.": "ffmpeg mangler, så CymtX kan ikke spille på telefonen.",
   "ffmpeg didn't start, so CymtX can't play on the phone.": "ffmpeg startede ikke, så CymtX kan ikke spille på telefonen.",
-  "The phone stream's encoder stopped.": "Telefonstreamens koder stoppede."
+  "The phone stream's encoder stopped.": "Telefonstreamens koder stoppede.",
+  "Albums or Songs: the next way to see them (grid or list, graph, cloud, galaxy...)": "Albummer eller Sange: næste måde at se dem på (gitter eller liste, graf, sky, galakse...)",
+  "Everyone on the songs": "Alle på sangene",
+  "Album artists": "Albumkunstnere",
+  "Nothing played yet. Play some music and the names you play most grow here.": "Intet afspillet endnu. Spil noget musik, så vokser de navne, du spiller mest, her.",
+  "Now playing": "Spiller nu",
+  "Today": "I dag",
+  "This week": "Denne uge",
+  "This month": "Denne måned",
+  "Earlier": "Tidligere",
+  "last %1": "sidst %1",
+  "Rediscover": "Genopdag",
+  "Play 25 songs from the outermost ring: never played, or not for the longest": "Spil 25 sange fra den yderste ring: aldrig spillet, eller ikke i længst tid",
+  "Play an album from the outermost ring: never played, or not for the longest": "Spil et album fra den yderste ring: aldrig spillet, eller ikke i længst tid",
+  "Rings: when you last played it. Bigger: played more.": "Ringe: hvornår du sidst spillede det. Større: spillet mere.",
+  "Show as: %1 (%2)": "Vis som: %1 (%2)",
+  "List": "Liste",
+  "Song views": "Sangvisninger",
+  "On %n songs": {
+    "one": "På %n sang",
+    "other": "På %n sange"
+  },
+  "Shares albums with %n others, lit in the cloud": {
+    "one": "Deler albummer med %n anden, fremhævet i skyen",
+    "other": "Deler albummer med %n andre, fremhævet i skyen"
+  },
+  "%n minutes ago": {
+    "one": "for %n minut siden",
+    "other": "for %n minutter siden"
+  },
+  "%n hours ago": {
+    "one": "for %n time siden",
+    "other": "for %n timer siden"
+  },
+  "%n days ago": {
+    "one": "for %n dag siden",
+    "other": "for %n dage siden"
+  }
 }

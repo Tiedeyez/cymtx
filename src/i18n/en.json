@@ -298,5 +298,25 @@
   "%n episodes": {
     "one": "%n episode",
     "other": "%n episodes"
+  },
+  "On %n songs": {
+    "one": "On %n song",
+    "other": "On %n songs"
+  },
+  "Shares albums with %n others, lit in the cloud": {
+    "one": "Shares albums with %n other, lit in the cloud",
+    "other": "Shares albums with %n others, lit in the cloud"
+  },
+  "%n minutes ago": {
+    "one": "%n minute ago",
+    "other": "%n minutes ago"
+  },
+  "%n hours ago": {
+    "one": "%n hour ago",
+    "other": "%n hours ago"
+  },
+  "%n days ago": {
+    "one": "%n day ago",
+    "other": "%n days ago"
   }
 }

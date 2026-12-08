@@ -284,19 +284,28 @@ still (costing nothing) once nothing moves:
   a line between two artists credited together. Hubs collide, lines pull,
   a soft gravity holds it together. Drag a hub and its albums trail and
   sway behind it; drag an album and it tugs its hub, then springs home.
-- **Cloud**: the artists as words, as big as their song count, the most
-  played in the accent colour. They fall in from all sides and pack
-  together; throw one and it shoves the others aside.
+- **Cloud**: who is on your music, as words: album artists by their songs,
+  everyone credited on a song (a "feat." in a title counts) by the songs
+  they're on, or artists by plays. Click a name and the artists it shares
+  albums with light up, and a panel shows its albums with Play, Add to
+  queue and Search. The words fall together and can be thrown.
 - **Timeline**: a bar chart of covers by year. They drop in year by year,
   bounce and settle; a cover thrown out springs back to its place.
 - **Treemap**: the whole library on one screen, each artist and album as
   big as its hours of music. Tiles pop out of their artist's block,
   stretch to new shapes when the window or the search changes, and swell
   under the pointer.
-- **Galaxy**: covers orbiting the core, the albums with the most songs and
-  plays biggest and nearest the middle. Inner covers turn faster, so the
-  spiral winds into arms; covers bump apart, and one thrown slings out and
-  falls back into orbit. It eases to a stop under the pointer.
+- **Galaxy**: your listening. What's playing sits in the core; around it,
+  rings by when you last played an album (today, this week, this month,
+  earlier) and on the rim everything you've never played. Bigger means
+  played more. Albums orbit, bump apart, can be thrown, and fall inward when
+  you play them. **Rediscover** plays something from the rim. It eases to a
+  stop under the pointer.
+
+Songs has the same tabs, drawn from the songs themselves: **List**, a
+**Graph** of everyone credited on your songs linked when they share one, a
+**Cloud** of them with the same panel, and a **Galaxy** of songs by when
+you last played them (a click plays the song; Rediscover plays 25).
 
 Graph, Cloud and Galaxy drag to move (with momentum) and scroll to zoom.
 Clicking an artist searches for them, clicking a cover opens the album,
@@ -318,7 +327,7 @@ CymtX never changes, moves or deletes a music file.
 | A | Add the selected song to the queue |
 | `/`, Ctrl+F | Search |
 | 1 to 7 | Albums, Songs, Queue, Moments, Most played, Lost & Found, Library Doctor |
-| G, Shift+G | Albums as a grid, graph, cloud, timeline, treemap or galaxy |
+| G, Shift+G | Albums or Songs: the next way to see them |
 | U | Undo the last fix, or everything one press fixed (in the Library Doctor) |
 | F | Now Playing, full window |
 | L | Lyrics, live with the song (opens Now Playing) |

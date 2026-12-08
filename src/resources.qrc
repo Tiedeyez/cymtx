@@ -49,6 +49,8 @@
         <file alias="AlbumDot.qml">AlbumDot.qml</file>
         <file alias="MapViewport.qml">MapViewport.qml</file>
         <file alias="Sim.qml">Sim.qml</file>
+        <file alias="ViewTabs.qml">ViewTabs.qml</file>
+        <file alias="SongsPage.qml">SongsPage.qml</file>
         <file alias="AlbumGraph.qml">AlbumGraph.qml</file>
         <file alias="AlbumCloud.qml">AlbumCloud.qml</file>
         <file alias="AlbumTimeline.qml">AlbumTimeline.qml</file>

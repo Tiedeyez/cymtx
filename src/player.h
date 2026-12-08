@@ -120,6 +120,8 @@ class Player : public QObject {
     // How Albums shows the library: 0 grid, then graph, cloud, timeline,
     // treemap and galaxy (albumViewNames()).
     Q_PROPERTY(int albumView READ albumView WRITE setAlbumView NOTIFY settingsChanged)
+    // How Songs shows them: 0 list, then graph, cloud and galaxy (songViewNames()).
+    Q_PROPERTY(int songView READ songView WRITE setSongView NOTIFY settingsChanged)
     Q_PROPERTY(bool mono READ mono WRITE setMono NOTIFY settingsChanged)
     // 0.5 to 2.0; the pitch stays where it is.
     Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY settingsChanged)
@@ -209,6 +211,9 @@ public:
     int albumView() const { return m_albumView; }
     void setAlbumView(int view);
     static QStringList albumViewNames();
+    int songView() const { return m_songView; }
+    void setSongView(int view);
+    static QStringList songViewNames();
     bool onboarded() const { return m_onboarded; }
     void setOnboarded(bool on);
     int visualStyle() const { return m_visualStyle; }
@@ -366,6 +371,7 @@ private:
     bool m_normalize = true;
     bool m_calm = false;
     int m_albumView = 0;
+    int m_songView = 0;
     bool m_mono = false;
     double m_speed = 1.0;
     bool m_onboarded = false;

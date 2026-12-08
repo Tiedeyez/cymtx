@@ -9,6 +9,10 @@ notes on its GitHub release page as well.
   who features whom, a word cloud of artists, a timeline of covers stacked
   by year, a treemap of where the hours go, and a galaxy with the most
   played at its core. Tabs or G switch between them; the choice is kept.
+  Cloud counts album artists, everyone credited on a song, or plays, and a
+  click shows that name's albums with Play and Add to queue; Galaxy rings
+  albums by when you last played them, with Rediscover for the rim. Songs
+  gets List, Graph, Cloud and Galaxy drawn from the songs themselves.
   Each has its own physics: a force-directed graph with albums on springs,
   words that fall together and can be thrown, covers that drop and bounce
   into their year, tiles on springs, and covers in real orbits. Pick
