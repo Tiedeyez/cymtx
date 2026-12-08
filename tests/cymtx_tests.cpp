@@ -34,6 +34,8 @@
 #include "radio.h"
 #include "podcasts.h"
 #include "servers.h"
+#include "follow.h"
+#include "capture.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -4225,6 +4227,97 @@ private slots:
             const QByteArray text = file.readAll();
             QVERIFY2(!text.contains("wrong-is-fine-here") && !text.contains("t="), qPrintable(name));
         }
+    }
+
+    void followFindsAnAppsOwnStream() {
+        // pw-dump as it looks: Chrome's audio comes from a child process; a
+        // native app's process is on its client object; CymtX's own decks
+        // and odd serials never count.
+        const QByteArray dump = "["
+            "{\"id\":90,\"type\":\"PipeWire:Interface:Client\",\"info\":{\"props\":{\"application.process.id\":5001,"
+            "\"application.process.binary\":\"spotify\"}}},"
+            "{\"id\":1,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"state\":\"idle\",\"props\":{\"media.class\":"
+            "\"Stream/Output/Audio\",\"object.serial\":101,\"application.process.id\":4100,\"application.process.binary\":"
+            "\"chrome\",\"application.name\":\"Google Chrome\"}}},"
+            "{\"id\":2,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"state\":\"running\",\"props\":{\"media.class\":"
+            "\"Stream/Output/Audio\",\"object.serial\":102,\"application.process.id\":4101,\"application.process.binary\":"
+            "\"chrome\",\"application.name\":\"Google Chrome\"}}},"
+            "{\"id\":3,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"state\":\"running\",\"props\":{\"media.class\":"
+            "\"Stream/Output/Audio\",\"object.serial\":103,\"client.id\":90}}},"
+            "{\"id\":4,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"state\":\"running\",\"props\":{\"media.class\":"
+            "\"Stream/Output/Audio\",\"object.serial\":104,\"application.process.binary\":\"cymtx\"}}},"
+            "{\"id\":5,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"state\":\"running\",\"props\":{\"media.class\":"
+            "\"Stream/Output/Audio\",\"object.serial\":\"1; rm -rf\"}}},"
+            "{\"id\":6,\"type\":\"PipeWire:Interface:Node\",\"info\":{\"props\":{\"media.class\":\"Audio/Source\","
+            "\"object.serial\":105,\"node.name\":\"mic\"}}}"
+            "]";
+        const auto streams = Follow::parseStreams(dump);
+        QCOMPARE(streams.size(), 3);  // no CymtX, no bad serial, no microphone
+        // Chrome's main process is 4000; its audio processes are children.
+        auto parent = [](qint64 pid) -> qint64 { return pid == 4100 || pid == 4101 ? 4000 : 1; };
+        QCOMPARE(Follow::pickStream(streams, 4000, "chrome", "Chrome", parent), QString("102"));  // the playing tab
+        QCOMPARE(Follow::pickStream(streams, 5001, "spotify", "Spotify", parent), QString("103"));
+        // No process match: the app's binary name.
+        QCOMPARE(Follow::pickStream(streams, 9999, "chrome", "", parent), QString("102"));
+        QCOMPARE(Follow::pickStream(streams, 9999, "vlc", "VLC", parent), QString());
+        QVERIFY(Capture::validTarget("102"));
+        QVERIFY(Capture::validTarget("alsa_output.pci-0000_01_00.1.hdmi-stereo"));
+        QVERIFY(!Capture::validTarget("1; rm -rf /"));
+        QVERIFY(!Capture::validTarget(""));
+    }
+
+    void followingStandsInForTheQueue() {
+        struct Stub : ExternalPlayback {
+            QStringList calls;
+            double seekedTo = -1;
+            QString externalKey() const override { return "follow:Stub"; }
+            QString externalTitle() const override { return "Their Song"; }
+            QString externalArtist() const override { return "Them"; }
+            QString externalAlbum() const override { return "Their Album"; }
+            QString externalCover() const override { return {}; }
+            double externalPosition() const override { return 42; }
+            double externalDuration() const override { return 200; }
+            bool externalPlaying() const override { return true; }
+            void externalToggle() override { calls << "toggle"; }
+            void externalNext() override { calls << "next"; }
+            void externalPrevious() override { calls << "previous"; }
+            void externalSeek(double s) override { seekedTo = s; }
+        } stub;
+        QTemporaryDir state, cache, music;
+        const QString song = music.filePath("a.wav");
+        writeWav(song, std::vector<float>(48000, 0.1f));
+        Library library({music.path()}, cache.path(), state.path());
+        Analyzer analyzer(cache.filePath("analysis.json"));
+        analyzer.setBackground(false);
+        Player player(&library, &analyzer, state.path());
+        player.setVolume(0);
+        player.playPaths({song});
+        player.pause();
+        QSignalSpy ended(&player, &Player::followEnded);
+        player.setExternal(&stub);
+        QVERIFY(player.following());
+        QCOMPARE(player.shownTitle(), QString("Their Song"));
+        QCOMPARE(player.shownPosition(), 42.0);
+        QCOMPARE(player.title(), QString("a"));  // the queue underneath is untouched
+        QVERIFY(player.nextTitle().isEmpty());
+        player.togglePlay();
+        player.next();
+        player.previous();
+        player.pause();  // it plays, so pause toggles it
+        player.play();   // it plays (says the stub), so play does nothing
+        player.seek(90);
+        QCOMPARE(stub.calls, (QStringList{"toggle", "next", "previous", "toggle"}));
+        QCOMPARE(stub.seekedTo, 90.0);
+        const int moments = int(player.moments().size());
+        player.addMoment();
+        QCOMPARE(int(player.moments().size()), moments);
+        QCOMPARE(player.status().value("following").toString(), QString("follow:Stub"));
+        QCOMPARE(player.status().value("title").toString(), QString("Their Song"));
+        // Asking for CymtX's own music hands it back.
+        player.playAt(0);
+        QCOMPARE(ended.count(), 1);
+        player.setExternal(nullptr);
+        QCOMPARE(player.shownTitle(), QString("a"));
     }
 
 };

@@ -707,6 +707,10 @@ ApplicationWindow {
                     RadioPage { focus: win.view === 9 }
                     PodcastsPage { focus: win.view === 10 }
                     ServersPage { focus: win.view === 11 }
+                    FollowPage {
+                        focus: win.view === 12
+                        onOpenNowPlaying: win.nowPlaying = true
+                    }
                 }
             }
 

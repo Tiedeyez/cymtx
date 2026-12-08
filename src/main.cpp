@@ -31,6 +31,7 @@
 #include "radio.h"
 #include "podcasts.h"
 #include "servers.h"
+#include "follow.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -124,12 +125,14 @@ int main(int argc, char *argv[]) {
     Radio radio(&sources, &player);
     Podcasts podcasts(&sources, &player);
     Servers servers(&sources, &player);
+    Follow follow(&player);
     QObject::connect(&servers, &Servers::message, &player, &Player::message);
     QObject::connect(&podcasts, &Podcasts::message, &player, &Player::message);
     LyricsService lyrics;
     remote.setLyrics(&lyrics);
     remote.addCommand("radio", [&radio](const QStringList &args) { return radio.command(args); });
     remote.addCommand("podcast", [&podcasts](const QStringList &args) { return podcasts.command(args); });
+    remote.addCommand("follow", [&follow](const QStringList &args) { return follow.command(args); });
     remote.addCommand("server", [&servers](QStringList args) {
         // A password or token arrives as the last two arguments, from the
         // CLI's standard input, never from its command line.
@@ -141,10 +144,10 @@ int main(int argc, char *argv[]) {
         return servers.command(args, secret);
     });
     auto loadLyrics = [&] {
-        lyrics.load(player.currentPath(), player.title(), player.artist(), player.album(), player.duration());
+        lyrics.load(player.shownPath(), player.shownTitle(), player.shownArtist(), player.shownAlbum(), player.shownDuration());
     };
     QObject::connect(&player, &Player::currentChanged, &lyrics, loadLyrics);
-    QObject::connect(&player, &Player::positionChanged, &lyrics, [&] { lyrics.follow(player.position()); });
+    QObject::connect(&player, &Player::positionChanged, &lyrics, [&] { lyrics.follow(player.shownPosition()); });
     QObject::connect(&player, &Player::seeked, &lyrics, [&](double seconds) { lyrics.follow(seconds); });
 
     // Two launched at the same moment: the one that lost the race hands over
@@ -219,6 +222,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("radio", &radio);
     context->setContextProperty("podcasts", &podcasts);
     context->setContextProperty("servers", &servers);
+    context->setContextProperty("follow", &follow);
     context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);

@@ -20,6 +20,26 @@ class Library;
 class Stream;
 class Player;
 
+// Another app CymtX follows (src/follow.h): while one is set, the window,
+// lyrics and status show it, and the transport keys steer it. The player's
+// own queue and decks are left alone underneath.
+class ExternalPlayback {
+public:
+    virtual ~ExternalPlayback() = default;
+    virtual QString externalKey() const = 0;
+    virtual QString externalTitle() const = 0;
+    virtual QString externalArtist() const = 0;
+    virtual QString externalAlbum() const = 0;
+    virtual QString externalCover() const = 0;
+    virtual double externalPosition() const = 0;
+    virtual double externalDuration() const = 0;
+    virtual bool externalPlaying() const = 0;
+    virtual void externalToggle() = 0;
+    virtual void externalNext() = 0;
+    virtual void externalPrevious() = 0;
+    virtual void externalSeek(double seconds) = 0;
+};
+
 // The queue as the window shows it.
 class QueueModel : public QAbstractListModel {
     Q_OBJECT
@@ -77,17 +97,19 @@ class Player : public QObject {
     Q_PROPERTY(QueueModel *queue READ queueModel CONSTANT)
     Q_PROPERTY(MomentModel *moments READ momentModel CONSTANT)
     Q_PROPERTY(int currentIndex READ currentIndex NOTIFY currentChanged)
-    Q_PROPERTY(QString currentPath READ currentPath NOTIFY currentChanged)
-    Q_PROPERTY(QString title READ title NOTIFY currentChanged)
-    Q_PROPERTY(QString artist READ artist NOTIFY currentChanged)
-    Q_PROPERTY(QString album READ album NOTIFY currentChanged)
-    Q_PROPERTY(QString albumId READ albumId NOTIFY currentChanged)
-    Q_PROPERTY(bool playing READ playing NOTIFY playingChanged)
-    Q_PROPERTY(bool hasTrack READ hasTrack NOTIFY currentChanged)
+    Q_PROPERTY(QString currentPath READ shownPath NOTIFY currentChanged)
+    Q_PROPERTY(QString title READ shownTitle NOTIFY currentChanged)
+    Q_PROPERTY(QString artist READ shownArtist NOTIFY currentChanged)
+    Q_PROPERTY(QString album READ shownAlbum NOTIFY currentChanged)
+    Q_PROPERTY(QString albumId READ shownAlbumId NOTIFY currentChanged)
+    Q_PROPERTY(bool playing READ shownPlaying NOTIFY playingChanged)
+    Q_PROPERTY(bool hasTrack READ shownHasTrack NOTIFY currentChanged)
     // Internet radio: no end, no seeking.
     Q_PROPERTY(bool live READ live NOTIFY currentChanged)
-    Q_PROPERTY(double position READ position NOTIFY positionChanged)
-    Q_PROPERTY(double duration READ duration NOTIFY currentChanged)
+    Q_PROPERTY(double position READ shownPosition NOTIFY positionChanged)
+    Q_PROPERTY(double duration READ shownDuration NOTIFY currentChanged)
+    // Another app is being followed (src/follow.h).
+    Q_PROPERTY(bool following READ following NOTIFY currentChanged)
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY volumeChanged)
     Q_PROPERTY(bool blend READ blend WRITE setBlend NOTIFY settingsChanged)
     Q_PROPERTY(bool drift READ drift WRITE setDrift NOTIFY settingsChanged)
@@ -145,6 +167,22 @@ public:
     bool playing() const { return m_playing; }
     bool hasTrack() const { return m_index >= 0 && m_index < m_queue.size(); }
     bool live() const;
+
+    // What the window shows: the followed app while there is one.
+    void setExternal(ExternalPlayback *external);
+    ExternalPlayback *external() const { return m_external; }
+    bool following() const { return m_external != nullptr; }
+    // The followed app changed its song (`track`) or just moved on.
+    void externalChanged(bool track);
+    QString shownPath() const { return m_external ? m_external->externalKey() : currentPath(); }
+    QString shownTitle() const { return m_external ? m_external->externalTitle() : title(); }
+    QString shownArtist() const { return m_external ? m_external->externalArtist() : artist(); }
+    QString shownAlbum() const { return m_external ? m_external->externalAlbum() : album(); }
+    QString shownAlbumId() const { return m_external ? m_external->externalCover() : albumId(); }
+    bool shownPlaying() const { return m_external ? m_external->externalPlaying() : playing(); }
+    bool shownHasTrack() const { return m_external ? true : hasTrack(); }
+    double shownPosition() const { return m_external ? m_external->externalPosition() : position(); }
+    double shownDuration() const { return m_external ? m_external->externalDuration() : duration(); }
     double position() const { return m_position; }
     double duration() const;
     double volume() const { return m_volume; }
@@ -254,6 +292,8 @@ signals:
     void analysisProgress();
     void seeked(double seconds);
     void message(const QString &text);
+    // CymtX's own music was asked to play while another app was followed.
+    void followEnded();
 
 private:
     struct Snapshot {
@@ -342,5 +382,6 @@ private:
     double m_sleepVolume = 0;
     QString m_problem, m_audioProblem;
     static constexpr int MaxLiveRetries = 5;
+    ExternalPlayback *m_external = nullptr;
     int m_liveRetries = 0;
 };

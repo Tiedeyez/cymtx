@@ -119,6 +119,12 @@ Your music server (Navidrome and other Subsonic servers, Jellyfin, Plex):
   server play <server> <album id> [shuffle]
   server remove <server>
 
+Follow another app (Spotify, a browser, any MPRIS player):
+  follow                       List the players that are open
+  follow <N|name> [everything] Show and draw what it plays; play/next/seek
+                               steer it. "everything" draws all that plays
+  follow everything | stop
+
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
   analyze <file> [--json]      Tempo, loudness and silent edges of a track
@@ -868,7 +874,7 @@ bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "podcast", "server", "follow", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 

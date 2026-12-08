@@ -151,7 +151,8 @@ void setSources(QHash<QString, Source> sources) {
 }
 
 void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers) {
-    if (id.isEmpty() || !Net::allowedUrl(url))
+    // A web address, or (for an app CymtX follows) a local picture file.
+    if (id.isEmpty() || !(Net::allowedUrl(url) || url.isLocalFile()))
         return;
     QMutexLocker lock(&coverLock);
     remoteCovers.insert(id, RemoteCover{url, headers});
@@ -177,7 +178,15 @@ QImage load(const QString &albumId, int size) {
     if (QFileInfo::exists(cached) && image.load(cached))
         return image;
 
-    if (remote.url.isValid()) {
+    if (remote.url.isLocalFile()) {
+        const QFileInfo file(remote.url.toLocalFile());
+        if (file.isFile() && file.size() < (16 << 20)) {
+            QImageReader reader(file.absoluteFilePath());
+            reader.setAllocationLimit(256);
+            reader.setAutoTransform(true);
+            image = reader.read();
+        }
+    } else if (remote.url.isValid()) {
         // Worker thread (the image provider's pool): a blocking fetch with
         // the usual limits, decoded with Qt's image readers only.
         Net::Request request;

@@ -57,6 +57,11 @@ public:
 
     // Mono samples of what was played, for the visualiser (GUI thread reads).
     Ring &tap() { return m_tap; }
+    // While another app is followed (src/follow.h) its captured sound fills
+    // the tap instead; the engine stops writing to it, so the ring keeps a
+    // single writer.
+    void setExternalTap(bool on) { m_externalTap.store(on, std::memory_order_release); }
+    bool externalTap() const { return m_externalTap.load(std::memory_order_acquire); }
 
     // ---- audio thread ----
     void render(float *out, int frames);
@@ -143,5 +148,6 @@ private:
 
     std::vector<float> m_mix, m_scratch;
     Ring m_tap{16384};
+    std::atomic<bool> m_externalTap{false};
     std::vector<float> m_tapScratch;
 };

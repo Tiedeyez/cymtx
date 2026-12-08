@@ -50,6 +50,7 @@ Radio::Radio(Sources *sources, Player *player, const QString &stateDirectory, QO
                                             live = true;
                                             return true;
                                         },
+                                        {},
                                         {}});
     }
 }

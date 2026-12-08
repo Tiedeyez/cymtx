@@ -329,6 +329,6 @@ void Engine::render(float *out, int frames) {
         out[i * 2] = l;
         out[i * 2 + 1] = r;
     }
-    if (!silent)
+    if (!silent && !m_externalTap.load(std::memory_order_acquire))
         m_tap.write(tap, size_t(frames));
 }

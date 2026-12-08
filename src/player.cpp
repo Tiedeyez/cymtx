@@ -230,8 +230,9 @@ double Player::duration() const {
     return m_currentAnalysis.valid ? m_currentAnalysis.duration : 0;
 }
 
-QString Player::nextTitle() const { return m_nextTrack.path.isEmpty() ? QString() : m_nextTrack.title; }
-QString Player::nextArtist() const { return m_nextTrack.path.isEmpty() ? QString() : m_nextTrack.artist; }
+// Following another app, CymtX's own queue isn't what comes next.
+QString Player::nextTitle() const { return m_nextTrack.path.isEmpty() || m_external ? QString() : m_nextTrack.title; }
+QString Player::nextArtist() const { return m_nextTrack.path.isEmpty() || m_external ? QString() : m_nextTrack.artist; }
 
 QVariantList Player::eqGains() const {
     QVariantList list;
@@ -331,6 +332,16 @@ QJsonObject Player::status() const {
                                      {"path", m_nextTrack.path}});
     if (!m_problem.isEmpty())
         o.insert("problem", m_problem);
+    if (m_external) {
+        // Following another app: its song, not the queue's.
+        o.insert("following", m_external->externalKey());
+        o.insert("title", shownTitle());
+        o.insert("artist", shownArtist());
+        o.insert("album", shownAlbum());
+        o.insert("playing", shownPlaying());
+        o.insert("position", std::round(shownPosition() * 10) / 10);
+        o.insert("duration", std::round(shownDuration() * 10) / 10);
+    }
     // The album's cover, once it is cached (the same file MPRIS announces),
     // for remotes that show one: the bar widget.
     const QString cover = Covers::cached(albumId());
@@ -592,6 +603,25 @@ void Player::updateGain(int deck, const QString &path) {
     m_engine.setTrackGain(deck, float(db));
 }
 
+void Player::setExternal(ExternalPlayback *external) {
+    if (external == m_external)
+        return;
+    m_external = external;
+    emit currentChanged();
+    emit upNextChanged();
+    emit positionChanged();
+    emit playingChanged();
+}
+
+void Player::externalChanged(bool track) {
+    if (!m_external)
+        return;
+    if (track)
+        emit currentChanged();
+    emit positionChanged();
+    emit playingChanged();
+}
+
 Stream *Player::makeStream(const QString &path, double at) {
     if (Sources::isRemote(path)) {
         StreamSpec spec;
@@ -634,6 +664,8 @@ void Player::dropPrepared() {
 void Player::startTrack(int index, double at, bool autoplay) {
     if (index < 0 || index >= m_queue.size())
         return;
+    if (m_external && autoplay)
+        emit followEnded();  // CymtX's own music takes over again
     dropPrepared();
     const QString path = m_queue[index];
     const int deck = 1 - m_active;
@@ -1048,6 +1080,10 @@ void Player::playAt(int index) {
 }
 
 void Player::play() {
+    if (m_external) {
+        m_external->externalPlaying() ? void() : m_external->externalToggle();
+        return;
+    }
     if (!hasTrack()) {
         if (!m_queue.isEmpty())
             startTrack(0, 0, true);
@@ -1063,12 +1099,20 @@ void Player::play() {
 }
 
 void Player::pause() {
+    if (m_external) {
+        m_external->externalPlaying() ? m_external->externalToggle() : void();
+        return;
+    }
     m_engine.setPaused(true);
     setPlaying(false);
     scheduleSave();
 }
 
 void Player::togglePlay() {
+    if (m_external) {
+        m_external->externalToggle();
+        return;
+    }
     if (m_playing)
         pause();
     else
@@ -1076,6 +1120,10 @@ void Player::togglePlay() {
 }
 
 void Player::next() {
+    if (m_external) {
+        m_external->externalNext();
+        return;
+    }
     const int ni = nextIndex();
     if (ni >= 0 && m_repeat != RepeatOne) {
         startTrack(ni, 0, true);
@@ -1093,6 +1141,10 @@ void Player::next() {
 // Like every player: back to the start of the song, or to the one before
 // it in the first three seconds.
 void Player::previous() {
+    if (m_external) {
+        m_external->externalPrevious();
+        return;
+    }
     if (!hasTrack())
         return;
     if (m_position > 3 || m_index == 0)
@@ -1102,6 +1154,10 @@ void Player::previous() {
 }
 
 void Player::seek(double seconds) {
+    if (m_external) {
+        m_external->externalSeek(std::max(0.0, seconds));
+        return;
+    }
     if (!hasTrack() || live())
         return;
     const double length = duration();
@@ -1110,7 +1166,7 @@ void Player::seek(double seconds) {
     emit seeked(seconds);
 }
 
-void Player::seekBy(double seconds) { seek(m_position + seconds); }
+void Player::seekBy(double seconds) { seek(shownPosition() + seconds); }
 
 void Player::removeAt(int index) {
     if (index < 0 || index >= m_queue.size())
@@ -1210,6 +1266,8 @@ void Player::redo() {
 }
 
 void Player::addMoment() {
+    if (m_external)
+        return;  // a moment is a second of CymtX's own music
     if (!hasTrack())
         return;
     const QString path = currentPath();

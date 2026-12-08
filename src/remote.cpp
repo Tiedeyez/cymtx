@@ -84,7 +84,8 @@ void MprisPlayer::refreshArt() {
 }
 
 QString MprisPlayer::playbackStatus() const {
-    if (!m_player->hasTrack())
+    // Following another app: that app is the one the bar should show.
+    if (!m_player->hasTrack() || m_player->following())
         return "Stopped";
     return m_player->playing() ? "Playing" : "Paused";
 }

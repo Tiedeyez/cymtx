@@ -56,6 +56,7 @@ Podcasts::Podcasts(Sources *sources, Player *player, const QString &stateDirecto
                                           live = false;
                                           return true;
                                       },
+                                      {},
                                       {}});
         for (const Show &s : m_shows)
             for (const Episode &e : s.episodes)
