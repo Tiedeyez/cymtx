@@ -192,6 +192,7 @@ int main(int argc, char *argv[]) {
     Headphones headphones(&player.engine());
     QObject::connect(&audio, &AudioOutput::deviceChanged, &headphones, &Headphones::outputChanged);
     QObject::connect(&audio, &AudioOutput::problemChanged, &player, [&] { player.setAudioProblem(audio.problem()); });
+    phone.setAudio(&audio);
     audio.start();
     player.setAudioProblem(audio.problem().isEmpty() ? remote.error() : audio.problem());
     remote.addCommand("output", [&audio](const QStringList &args) { return audio.command(args); });

@@ -4,8 +4,9 @@
 #include <QObject>
 #include <QTcpServer>
 
+class AudioOutput;
 class Player;
-class Radio;
+class QTcpSocket;
 
 // CymtX on your phone: a small page with what is playing, play/pause,
 // skip, seek, volume and the queue. It is served on 127.0.0.1 only, and
@@ -40,6 +41,10 @@ public:
     // The token from a request path ("/<token>/x" or "/cymtx/<token>/x");
     // `rest` gets what follows it. Exposed for tests.
     static QString splitPath(const QString &path, QString &rest);
+    // Lets the page play CymtX on the phone itself (AudioOutput's phone
+    // output, streamed at <token>/listen.mp3).
+    void setAudio(AudioOutput *audio);
+    int listeners() const { return int(m_listeners.size()); }
     // Whose tailnet login may use it (for tests: set it directly).
     void setOwner(const QString &login) { m_owner = login; }
 
@@ -62,10 +67,14 @@ private:
     void answer(QTcpSocket *socket, int status, const QByteArray &type, const QByteArray &body);
     QJsonObject handle(const QString &method, const QString &rest, const QByteArray &body, int &status);
     void readTailscale();
+    void listen(QTcpSocket *socket);
+    void send(const QByteArray &mp3);
     void save();
     void load();
 
     Player *m_player;
+    AudioOutput *m_audio = nullptr;
+    QList<QTcpSocket *> m_listeners;
     QString m_file;
     QTcpServer m_server;
     bool m_enabled = false, m_shared = false;

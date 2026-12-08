@@ -14,6 +14,7 @@
 #include <cmath>
 
 #include "engine.h"
+#include "phoneaudio.h"
 #include "stream.h"
 
 AudioOutput::AudioOutput(Engine *engine, const QString &stateDirectory, QObject *parent)
@@ -26,6 +27,16 @@ AudioOutput::AudioOutput(Engine *engine, const QString &stateDirectory, QObject 
     QFile in(m_file);
     if (in.open(QIODevice::ReadOnly) && in.size() < 65536)
         m_chosen = QJsonDocument::fromJson(in.readAll()).object().value("output").toString().left(512);
+    if (m_chosen == QLatin1String(Phone))
+        m_chosen.clear();
+    m_computer = m_chosen;
+    m_phone = new PhoneAudio(engine, this);
+    connect(m_phone, &PhoneAudio::chunk, this, &AudioOutput::phoneChunk);
+    connect(m_phone, &PhoneAudio::failed, this, [this](const QString &why) {
+        setProblem(why);
+        if (onPhone())
+            chooseComputer();
+    });
     connect(&m_devices, &QMediaDevices::audioOutputsChanged, this, [this] {
         start();
         emit outputsChanged();
@@ -37,6 +48,8 @@ QVariantList AudioOutput::outputs() const {
     const QByteArray fallback = QMediaDevices::defaultAudioOutput().id();
     for (const QAudioDevice &d : QMediaDevices::audioOutputs())
         out << QVariantMap{{"id", QString::fromUtf8(d.id())}, {"name", d.description()}, {"default", d.id() == fallback}};
+    if (m_phoneAvailable)
+        out << QVariantMap{{"id", QString::fromLatin1(Phone)}, {"name", tr("Phone (the phone remote)")}, {"default", false}};
     return out;
 }
 
@@ -44,6 +57,12 @@ void AudioOutput::choose(const QString &id) {
     if (id == m_chosen)
         return;
     m_chosen = id;
+    if (id == QLatin1String(Phone)) {
+        start();
+        emit outputsChanged();
+        return;
+    }
+    m_computer = id;
     QDir().mkpath(QFileInfo(m_file).absolutePath());
     QSaveFile f(m_file);
     if (f.open(QIODevice::WriteOnly)) {
@@ -64,6 +83,11 @@ QJsonObject AudioOutput::command(const QStringList &args) {
         const int n = want.toInt(&number);
         if (want == "default") {
             found = true;
+        } else if (want == "phone") {
+            if (!m_phoneAvailable)
+                return {{"ok", false}, {"error", "turn the phone remote on first: cymtx phone on"}};
+            id = QString::fromLatin1(Phone);
+            found = true;
         } else if (number && n >= 1 && n <= all.size()) {
             id = all[n - 1].toMap().value("id").toString();
             found = true;
@@ -83,18 +107,39 @@ QJsonObject AudioOutput::command(const QStringList &args) {
     int i = 0;
     for (const QVariant &v : all) {
         const QVariantMap o = v.toMap();
-        const bool playing = o.value("name").toString() == m_current;
+        const bool playing = onPhone() ? o.value("id").toString() == QLatin1String(Phone)
+                                       : o.value("name").toString() == m_current;
         lines.append(QString("%1 %2. %3%4").arg(playing ? ">" : " ").arg(++i).arg(o.value("name").toString(),
                                                                                       o.value("default").toBool() ? "  (system default)" : ""));
         json.append(QJsonObject::fromVariantMap(o));
     }
-    lines.append(m_chosen.isEmpty() ? "Following the system default." : "Chosen in CymtX; `cymtx output default` follows the system again.");
+    if (onPhone())
+        lines.append("Playing on the phone; `cymtx output default` brings it back here.");
+    else
+        lines.append(m_chosen.isEmpty() ? "Following the system default." : "Chosen in CymtX; `cymtx output default` follows the system again.");
     return {{"ok", true}, {"outputs", json}, {"lines", lines}};
 }
 
-AudioOutput::~AudioOutput() {
-    if (m_sink)
+AudioOutput::~AudioOutput() { stopAll(); }
+
+void AudioOutput::stopAll() {
+    // Never two renderers: the engine is single-threaded on its audio side.
+    if (m_sink) {
         m_sink->stop();
+        m_sink.reset();
+    }
+    if (m_phone)
+        m_phone->end();
+}
+
+void AudioOutput::setPhoneAvailable(bool on) {
+    if (on == m_phoneAvailable)
+        return;
+    const bool wasOnPhone = onPhone();
+    m_phoneAvailable = on;
+    if (wasOnPhone && !on)
+        chooseComputer();
+    emit outputsChanged();
 }
 
 void AudioOutput::setProblem(const QString &problem) {
@@ -105,9 +150,15 @@ void AudioOutput::setProblem(const QString &problem) {
 }
 
 void AudioOutput::start() {
-    if (m_sink) {
-        m_sink->stop();
-        m_sink.reset();
+    if (onPhone() && m_phone->isRunning())
+        return;  // a speaker plugged in here changes nothing on the phone
+    stopAll();
+    if (onPhone()) {
+        m_current = tr("Phone");
+        emit deviceChanged(m_current);
+        setProblem({});
+        m_phone->begin();
+        return;
     }
 
     QAudioDevice device = QMediaDevices::defaultAudioOutput();

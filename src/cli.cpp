@@ -87,7 +87,7 @@ Library Doctor (needs no running CymtX; every write is logged and can be undone)
   doctor undo                  Take back the last fix, set or apply, whole
 
 Sound:
-  output [N|name|default]      List outputs, or play on one (remembered)
+  output [N|name|default|phone] List outputs, or play on one; phone = the phone remote
   mono on|off                  Both channels as one
   speed <0.5-2>                Playback speed; the pitch stays (1 is normal)
 

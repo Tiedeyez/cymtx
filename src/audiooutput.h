@@ -9,6 +9,7 @@
 #include <vector>
 
 class Engine;
+class PhoneAudio;
 class QAudioSink;
 
 // Feeds the engine to the default audio output. Qt calls back on its own
@@ -24,6 +25,8 @@ class AudioOutput : public QObject {
     Q_PROPERTY(QVariantList outputs READ outputs NOTIFY outputsChanged)
     Q_PROPERTY(QString chosen READ chosen NOTIFY outputsChanged)
     Q_PROPERTY(QString current READ current NOTIFY outputsChanged)
+    // Playing on the phone remote instead of this computer.
+    Q_PROPERTY(bool onPhone READ onPhone NOTIFY outputsChanged)
 
 public:
     explicit AudioOutput(Engine *engine, const QString &stateDirectory = {}, QObject *parent = nullptr);
@@ -36,7 +39,15 @@ public:
     QString current() const { return m_current; }
     // An output's id, or "" for the system default. Remembered.
     Q_INVOKABLE void choose(const QString &id);
-    // `cymtx output [number|name|default]`.
+    // The phone remote's id among the outputs. Listed while the phone
+    // remote is on; never remembered, so CymtX always starts on the computer.
+    static constexpr const char *Phone = "cymtx:phone";
+    bool onPhone() const { return m_chosen == QLatin1String(Phone) && m_phoneAvailable; }
+    // The phone remote is on (or off: playing there falls back to here).
+    void setPhoneAvailable(bool on);
+    // Back to this computer, on the output it played on before.
+    Q_INVOKABLE void chooseComputer() { choose(m_computer); }
+    // `cymtx output [number|name|default|phone]`.
     QJsonObject command(const QStringList &args);
 
     // The frames per callback PipeWire is asked for, about 21 ms: a player
@@ -49,13 +60,20 @@ signals:
     // The output now playing, by its name ("WH-1000XM4", "Built-in Audio
     // Analog Stereo"); for the headphone check.
     void deviceChanged(const QString &name);
+    // A piece of the phone stream (MP3), while playing on the phone.
+    void phoneChunk(const QByteArray &mp3);
 
 private:
     void setProblem(const QString &problem);
+    void stopAll();
 
     Engine *m_engine;
     QMediaDevices m_devices;
     std::unique_ptr<QAudioSink> m_sink;
+    PhoneAudio *m_phone = nullptr;
+    bool m_phoneAvailable = false;
+    // The computer output chosen before switching to the phone.
+    QString m_computer;
     // Scratch for 16-bit devices, sized once so the callback never allocates.
     std::vector<float> m_scratch;
     QString m_problem;
