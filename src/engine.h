@@ -36,6 +36,8 @@ public:
     void unload(int deck);
     void setPaused(bool paused);
     void setVolume(float volume);
+    // Both channels as one, for a single earbud or a mono speaker.
+    void setMono(bool on);
     // Track loudness correction for a deck, in dB; ramps smoothly.
     void setTrackGain(int deck, float db);
     // Ten band gains in dB and a preamp; flat when `enabled` is false.
@@ -60,7 +62,7 @@ public:
     void render(float *out, int frames);
 
 private:
-    enum class Op { Load, PlayNow, Arm, Blend, Unload, Pause, Volume, Gain, Eq, Correction };
+    enum class Op { Load, PlayNow, Arm, Blend, Unload, Pause, Volume, Gain, Eq, Correction, Mono };
     struct Command {
         Op op;
         int deck = 0;
@@ -129,6 +131,7 @@ private:
     float m_pauseGain = 0;
     float m_volume = 0.8f, m_volumeSmooth = 0.8f;
     bool m_eqOn = false;
+    bool m_mono = false;
     float m_preamp = 1;
     std::array<Dsp::Coefficients, 10> m_eq{};
     std::array<std::array<Dsp::Biquad, 10>, 2> m_eqState{};

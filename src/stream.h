@@ -13,6 +13,7 @@ struct StreamSpec {
     QString input;
     bool network = false;  // input is a relay URL (src/relay.h)
     bool live = false;     // no end and no seeking (internet radio)
+    double tempo = 1.0;    // playback speed; pitch is kept (ffmpeg atempo)
 };
 
 // One track being decoded. An ffmpeg process turns the file into 48 kHz
@@ -42,7 +43,10 @@ public:
     // Audio thread: copies up to `frames` stereo frames, returns how many.
     int read(float *out, int frames);
     // Seconds into the track of the next frame the audio thread will read.
-    double position() const { return m_start + double(m_consumed.load(std::memory_order_relaxed)) / SampleRate; }
+    // At a changed speed, each frame played covers `tempo` frames of the song.
+    double position() const {
+        return m_start + double(m_consumed.load(std::memory_order_relaxed)) * m_spec.tempo / SampleRate;
+    }
 
     // Enough is decoded to start without a gap (or the track is that short).
     bool ready() const;

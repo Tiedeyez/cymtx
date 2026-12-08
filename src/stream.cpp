@@ -5,6 +5,8 @@
 #include <QFile>
 #include <QStandardPaths>
 #include <cerrno>
+#include <cmath>
+#include <algorithm>
 #include <cstring>
 #include <fcntl.h>
 #include <poll.h>
@@ -27,7 +29,10 @@ Stream::Stream(const QString &path, double startSeconds, const QString &ffmpeg)
 
 Stream::Stream(const QString &path, const StreamSpec &spec, double startSeconds, const QString &ffmpeg)
     : m_path(path), m_spec(spec), m_start(spec.live ? 0.0 : std::max(0.0, startSeconds)),
-      m_ffmpeg(ffmpeg.isEmpty() ? Safety::systemTool("ffmpeg") : ffmpeg), m_ring(RingFloats) {}
+      m_ffmpeg(ffmpeg.isEmpty() ? Safety::systemTool("ffmpeg") : ffmpeg), m_ring(RingFloats) {
+    // Radio plays as it comes; the position follows the filter's real speed.
+    m_spec.tempo = m_spec.live ? 1.0 : std::clamp(m_spec.tempo, 0.5, 2.0);
+}
 
 Stream::~Stream() {
     m_stop = true;
@@ -86,7 +91,10 @@ void Stream::run() {
     // 28. ffmpeg's default resampler left an alias 45 dB under a 19 kHz tone
     // and dropped 0.5 dB at 20 kHz; soxr puts the alias at -159 dB and stays
     // flat (tools/audio-lab/resample.py). Arch's ffmpeg is built with soxr.
-    const QByteArray resample = "aresample=" + rate + ":resampler=soxr:precision=28";
+    QByteArray resample = "aresample=" + rate + ":resampler=soxr:precision=28";
+    // A changed speed keeps the pitch: atempo, before the resampler.
+    if (!m_spec.live && std::abs(m_spec.tempo - 1.0) > 0.001)
+        resample = "atempo=" + QByteArray::number(std::clamp(m_spec.tempo, 0.5, 2.0), 'f', 3) + "," + resample;
     std::vector<const char *> argv{program.constData(), "-nostdin", "-hide_banner", "-v", "error"};
     if (m_spec.network) {
         // The relay on 127.0.0.1 is the only address ffmpeg ever reads;

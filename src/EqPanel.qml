@@ -176,5 +176,110 @@ Popup {
                 Accessible.name: qsTr("Headphone correction")
             }
         }
+
+        Rectangle { Layout.fillWidth: true; height: 1; color: Style.line }
+
+        // Where the sound goes, chosen here or by the system.
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Text { textFormat: Text.PlainText; text: qsTr("Output"); color: Style.text; font.pixelSize: Style.fontBody }
+            ComboBox {
+                id: outputBox
+                Layout.fillWidth: true
+                readonly property var entries: [{ id: "", name: qsTr("System default") }].concat(audio.outputs)
+                model: entries
+                textRole: "name"
+                currentIndex: Math.max(0, entries.findIndex(o => o.id === audio.chosen))
+                onActivated: i => audio.choose(entries[i].id)
+                focusPolicy: Qt.NoFocus
+                Material.roundedScale: Style.radius
+                Accessible.name: qsTr("Output")
+                // Device names come from the system: plain text only.
+                contentItem: Text {
+                    textFormat: Text.PlainText
+                    leftPadding: 12
+                    text: outputBox.displayText
+                    color: Style.text
+                    font.pixelSize: Style.fontBody
+                    verticalAlignment: Text.AlignVCenter
+                    elide: Text.ElideRight
+                }
+                delegate: ItemDelegate {
+                    required property var modelData
+                    required property int index
+                    width: ListView.view ? ListView.view.width : 240
+                    highlighted: outputBox.highlightedIndex === index
+                    contentItem: Text {
+                        textFormat: Text.PlainText
+                        text: modelData.name
+                        color: Style.text
+                        font.pixelSize: Style.fontBody
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Text { textFormat: Text.PlainText; text: qsTr("Mono"); color: Style.text; font.pixelSize: Style.fontBody }
+                Text {
+                    textFormat: Text.PlainText
+                    Layout.fillWidth: true
+                    text: qsTr("Both channels as one, for a single earbud or one speaker.")
+                    color: Style.faint
+                    font.pixelSize: Style.fontSmall
+                    wrapMode: Text.Wrap
+                }
+            }
+            Switch {
+                checked: player.mono
+                onToggled: player.mono = checked
+                Material.accent: Style.accent
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Mono")
+            }
+        }
+
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 12
+            Text { textFormat: Text.PlainText; text: qsTr("Speed"); color: Style.text; font.pixelSize: Style.fontBody }
+            Slider {
+                id: speedSlider
+                Layout.fillWidth: true
+                from: 0.5
+                to: 2.0
+                stepSize: 0.05
+                snapMode: Slider.SnapAlways
+                value: player.speed
+                enabled: !player.live
+                onMoved: speedApply.restart()
+                Material.accent: Style.accent
+                focusPolicy: Qt.NoFocus
+                Accessible.name: qsTr("Speed")
+                // A drag restarts the song once, where it is, not at every step.
+                Timer { id: speedApply; interval: 250; onTriggered: player.speed = speedSlider.value }
+            }
+            Text {
+                textFormat: Text.PlainText
+                Layout.preferredWidth: 44
+                text: speedSlider.value.toFixed(2) + "x"
+                color: Style.muted
+                font.pixelSize: Style.fontSmall
+                font.features: { "tnum": 1 }
+            }
+            IconButton {
+                glyph: "close"
+                tip: qsTr("Normal speed")
+                glyphSize: 16
+                visible: Math.abs(player.speed - 1) > 0.001
+                onClicked: player.speed = 1
+            }
+        }
     }
 }

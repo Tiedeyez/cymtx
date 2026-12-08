@@ -84,6 +84,11 @@ Library Doctor (needs no running CymtX; every write is logged and can be undone)
                                undone together
   doctor undo                  Take back the last fix, set or apply, whole
 
+Sound:
+  output [N|name|default]      List outputs, or play on one (remembered)
+  mono on|off                  Both channels as one
+  speed <0.5-2>                Playback speed; the pitch stays (1 is normal)
+
 Internet radio (radio-browser.info):
   radio search <words> [--tag t] [--country CC]
                                Find stations (needs no running CymtX)
@@ -725,7 +730,7 @@ bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "radio", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "output", "mono", "speed", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 
@@ -755,7 +760,7 @@ int run(const QStringList &arguments) {
     if (command == "prev")
         command = "previous";
     static const QStringList needArgument{"seek", "volume", "add", "playnext", "blend", "drift", "shuffle",
-                                          "normalize", "repeat", "sleep"};
+                                          "normalize", "repeat", "sleep", "mono", "speed"};
     if (needArgument.contains(command) && args.isEmpty())
         return fail(QString("%1 needs a value; see cymtx --help").arg(command), json);
     return remote(command, args, json);

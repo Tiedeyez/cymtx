@@ -156,6 +156,21 @@ int main(int argc, char *argv[]) {
     QObject::connect(&audio, &AudioOutput::problemChanged, &player, [&] { player.setAudioProblem(audio.problem()); });
     audio.start();
     player.setAudioProblem(audio.problem().isEmpty() ? remote.error() : audio.problem());
+    remote.addCommand("output", [&audio](const QStringList &args) { return audio.command(args); });
+    remote.addCommand("mono", [&player](const QStringList &args) {
+        if (args.value(0) != "on" && args.value(0) != "off")
+            return QJsonObject{{"ok", false}, {"error", "mono takes on or off"}};
+        player.setMono(args[0] == "on");
+        return QJsonObject{{"ok", true}, {"lines", QJsonArray{player.mono() ? "Mono." : "Stereo."}}};
+    });
+    remote.addCommand("speed", [&player](const QStringList &args) {
+        bool number = false;
+        const double speed = args.value(0).toDouble(&number);
+        if (!number || speed < 0.5 || speed > 2.0)
+            return QJsonObject{{"ok", false}, {"error", "speed takes 0.5 to 2 (1 is normal)"}};
+        player.setSpeed(speed);
+        return QJsonObject{{"ok", true}, {"lines", QJsonArray{QString("Speed %1x.").arg(player.speed())}}};
+    });
 
     if (Safety::systemTool("ffmpeg").isEmpty())
         player.setAudioProblem(QCoreApplication::translate("main", "ffmpeg isn't installed. Install it with: omarchy-pkg-add ffmpeg"));
@@ -185,6 +200,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("library", &library);
     context->setContextProperty("player", &player);
     context->setContextProperty("radio", &radio);
+    context->setContextProperty("audio", &audio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);
     LibraryDoctor doctor(&library);

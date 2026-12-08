@@ -95,6 +95,9 @@ class Player : public QObject {
     Q_PROPERTY(int repeat READ repeat WRITE setRepeat NOTIFY settingsChanged)
     Q_PROPERTY(bool normalize READ normalize WRITE setNormalize NOTIFY settingsChanged)
     Q_PROPERTY(bool calm READ calm WRITE setCalm NOTIFY settingsChanged)
+    Q_PROPERTY(bool mono READ mono WRITE setMono NOTIFY settingsChanged)
+    // 0.5 to 2.0; the pitch stays where it is.
+    Q_PROPERTY(double speed READ speed WRITE setSpeed NOTIFY settingsChanged)
     // The welcome screen has been seen (or music was found without it).
     Q_PROPERTY(bool onboarded READ onboarded WRITE setOnboarded NOTIFY settingsChanged)
     Q_PROPERTY(int visualStyle READ visualStyle WRITE setVisualStyle NOTIFY settingsChanged)
@@ -157,6 +160,10 @@ public:
     bool normalize() const { return m_normalize; }
     void setNormalize(bool on);
     bool calm() const { return m_calm; }
+    bool mono() const { return m_mono; }
+    void setMono(bool on);
+    double speed() const { return m_speed; }
+    void setSpeed(double speed);
     void setCalm(bool on);
     bool onboarded() const { return m_onboarded; }
     void setOnboarded(bool on);
@@ -311,6 +318,8 @@ private:
     int m_repeat = RepeatOff;
     bool m_normalize = true;
     bool m_calm = false;
+    bool m_mono = false;
+    double m_speed = 1.0;
     bool m_onboarded = false;
     int m_visualStyle = 11;   // Cymatics, the visual CymtX is named for
     bool m_eqEnabled = false;

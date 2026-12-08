@@ -1,6 +1,13 @@
 #include "audiooutput.h"
 
 #include <QAudioDevice>
+#include <QStandardPaths>
+#include <QSaveFile>
+#include <QJsonDocument>
+#include <QJsonArray>
+#include <QFileInfo>
+#include <QFile>
+#include <QDir>
 #include <QAudioSink>
 #include <QSpan>
 #include <algorithm>
@@ -9,9 +16,80 @@
 #include "engine.h"
 #include "stream.h"
 
-AudioOutput::AudioOutput(Engine *engine, QObject *parent) : QObject(parent), m_engine(engine) {
+AudioOutput::AudioOutput(Engine *engine, const QString &stateDirectory, QObject *parent)
+    : QObject(parent), m_engine(engine) {
     m_scratch.resize(8192 * 2);
-    connect(&m_devices, &QMediaDevices::audioOutputsChanged, this, &AudioOutput::start);
+    const QString state = stateDirectory.isEmpty()
+                              ? QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/cymtx"
+                              : stateDirectory;
+    m_file = state + "/output.json";
+    QFile in(m_file);
+    if (in.open(QIODevice::ReadOnly) && in.size() < 65536)
+        m_chosen = QJsonDocument::fromJson(in.readAll()).object().value("output").toString().left(512);
+    connect(&m_devices, &QMediaDevices::audioOutputsChanged, this, [this] {
+        start();
+        emit outputsChanged();
+    });
+}
+
+QVariantList AudioOutput::outputs() const {
+    QVariantList out;
+    const QByteArray fallback = QMediaDevices::defaultAudioOutput().id();
+    for (const QAudioDevice &d : QMediaDevices::audioOutputs())
+        out << QVariantMap{{"id", QString::fromUtf8(d.id())}, {"name", d.description()}, {"default", d.id() == fallback}};
+    return out;
+}
+
+void AudioOutput::choose(const QString &id) {
+    if (id == m_chosen)
+        return;
+    m_chosen = id;
+    QDir().mkpath(QFileInfo(m_file).absolutePath());
+    QSaveFile f(m_file);
+    if (f.open(QIODevice::WriteOnly)) {
+        f.write(QJsonDocument(QJsonObject{{"output", id}}).toJson(QJsonDocument::Compact));
+        f.commit();
+    }
+    start();
+    emit outputsChanged();
+}
+
+QJsonObject AudioOutput::command(const QStringList &args) {
+    const QVariantList all = outputs();
+    if (!args.isEmpty()) {
+        const QString want = args.join(' ');
+        QString id;
+        bool found = false;
+        bool number = false;
+        const int n = want.toInt(&number);
+        if (want == "default") {
+            found = true;
+        } else if (number && n >= 1 && n <= all.size()) {
+            id = all[n - 1].toMap().value("id").toString();
+            found = true;
+        } else {
+            for (const QVariant &v : all)
+                if (v.toMap().value("name").toString().contains(want, Qt::CaseInsensitive)) {
+                    id = v.toMap().value("id").toString();
+                    found = true;
+                    break;
+                }
+        }
+        if (!found)
+            return {{"ok", false}, {"error", "no output matches; list them with: cymtx output"}};
+        choose(id);
+    }
+    QJsonArray lines, json;
+    int i = 0;
+    for (const QVariant &v : all) {
+        const QVariantMap o = v.toMap();
+        const bool playing = o.value("name").toString() == m_current;
+        lines.append(QString("%1 %2. %3%4").arg(playing ? ">" : " ").arg(++i).arg(o.value("name").toString(),
+                                                                                      o.value("default").toBool() ? "  (system default)" : ""));
+        json.append(QJsonObject::fromVariantMap(o));
+    }
+    lines.append(m_chosen.isEmpty() ? "Following the system default." : "Chosen in CymtX; `cymtx output default` follows the system again.");
+    return {{"ok", true}, {"outputs", json}, {"lines", lines}};
 }
 
 AudioOutput::~AudioOutput() {
@@ -32,7 +110,12 @@ void AudioOutput::start() {
         m_sink.reset();
     }
 
-    const QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    QAudioDevice device = QMediaDevices::defaultAudioOutput();
+    if (!m_chosen.isEmpty())
+        for (const QAudioDevice &d : QMediaDevices::audioOutputs())
+            if (QString::fromUtf8(d.id()) == m_chosen)
+                device = d;
+    m_current = device.isNull() ? QString() : device.description();
     if (device.isNull()) {
         setProblem(tr("No audio output found. Connect speakers or headphones."));
         return;

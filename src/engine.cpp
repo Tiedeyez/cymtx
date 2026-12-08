@@ -41,6 +41,7 @@ void Engine::armGapless(int deck) { post({Op::Arm, deck}); }
 void Engine::unload(int deck) { post({Op::Unload, deck}); }
 void Engine::setPaused(bool paused) { post({Op::Pause, 0, nullptr, 0, paused}); }
 void Engine::setVolume(float volume) { post({Op::Volume, 0, nullptr, std::clamp(volume, 0.0f, 1.0f)}); }
+void Engine::setMono(bool on) { post({Op::Mono, 0, nullptr, 0, on}); }
 void Engine::setTrackGain(int deck, float db) { post({Op::Gain, deck, nullptr, db}); }
 
 void Engine::blend(int deck, double seconds, bool bassSwap) {
@@ -149,6 +150,9 @@ void Engine::apply(const Command &c) {
         break;
     case Op::Volume:
         m_volume = c.value;
+        break;
+    case Op::Mono:
+        m_mono = c.flag;
         break;
     case Op::Gain:
         m_decks[c.deck].targetGain = Dsp::dbToGain(std::clamp(c.value, -18.0f, 9.0f));
@@ -304,6 +308,11 @@ void Engine::render(float *out, int frames) {
                 l = m_eqState[0][b].process(m_eq[b], l);
                 r = m_eqState[1][b].process(m_eq[b], r);
             }
+        }
+        if (m_mono) {
+            const float both = (l + r) * 0.5f;
+            l = both;
+            r = both;
         }
         // The visualiser sees the music before the volume knob, so the halo
         // still moves when it's quiet.

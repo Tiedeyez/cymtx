@@ -3934,6 +3934,84 @@ private slots:
         QVERIFY(again.live(Radio::uri(first.value("uuid").toString())));
     }
 
+    void speedKeepsSongTime() {
+        QTemporaryDir dir;
+        const QString wav = dir.filePath("s.wav");
+        std::vector<float> mono(48000 * 4);
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] = 0.3f * float(std::sin(2 * Pi * 440 * double(i) / 48000));
+        writeWav(wav, mono);
+        Stream fast(wav, StreamSpec{wav, false, false, 2.0}, 0);
+        fast.start();
+        const long long frames = drainFrames(fast);
+        QVERIFY2(!fast.failed(), qPrintable(fast.error()));
+        // Two seconds of sound for four of song, and the clock says four.
+        QVERIFY2(std::abs(frames - 2 * 48000) < 2000, qPrintable(QString::number(frames)));
+        QVERIFY2(std::abs(fast.position() - 4.0) < 0.05, qPrintable(QString::number(fast.position())));
+        // The pitch stays: still 440 Hz, not 880.
+        Stream again(wav, StreamSpec{wav, false, false, 2.0}, 0);
+        again.start();
+        waitReady(again);
+        std::vector<float> stereo(4096 * 2);
+        QTRY_VERIFY(again.read(stereo.data(), 4096) == 4096 || again.drained());
+        int crossings = 0;
+        for (int i = 1; i < 4096; ++i)
+            if ((stereo[size_t(i - 1) * 2] < 0) != (stereo[size_t(i) * 2] < 0))
+                ++crossings;
+        // 440 Hz crosses zero ~75 times in 4096 samples at 48 kHz.
+        QVERIFY2(crossings > 60 && crossings < 90, qPrintable(QString::number(crossings)));
+        // Radio never changes speed.
+        Stream live(wav, StreamSpec{wav, false, true, 2.0}, 0);
+        live.start();
+        QVERIFY(std::abs(drainFrames(live) - 4 * 48000) < 2000);
+    }
+
+    void monoPutsBothChannelsInEach() {
+        QTemporaryDir dir;
+        const QString wav = dir.filePath("left.wav");
+        // Left only: a stereo file with silence on the right.
+        {
+            QFile f(wav);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            const quint32 frames = 48000, bytes = frames * 4;
+            auto u32 = [&](quint32 v) { f.write(reinterpret_cast<const char *>(&v), 4); };
+            auto u16 = [&](quint16 v) { f.write(reinterpret_cast<const char *>(&v), 2); };
+            f.write("RIFF"); u32(36 + bytes); f.write("WAVEfmt "); u32(16); u16(1); u16(2); u32(48000); u32(48000 * 4);
+            u16(4); u16(16); f.write("data"); u32(bytes);
+            for (quint32 i = 0; i < frames; ++i) { u16(quint16(qint16(8000))); u16(0); }
+        }
+        auto render = [&](bool mono) {
+            Engine engine;
+            auto *s = new Stream(wav, 0);
+            s->start();
+            waitDecoded(*s);
+            engine.setVolume(1.0f);
+            engine.setMono(mono);
+            engine.setPaused(false);
+            engine.load(0, s);
+            engine.playNow(0);
+            std::vector<float> block(512 * 2), out;
+            for (int i = 0; i < 40; ++i) {
+                engine.render(block.data(), 512);
+                out.insert(out.end(), block.begin(), block.end());
+            }
+            engine.unload(0);
+            std::vector<float> spare(512 * 2);
+            engine.render(spare.data(), 512);
+            while (Stream *r = engine.retired())
+                delete r;
+            return out;
+        };
+        const auto stereo = render(false);
+        const auto mono = render(true);
+        const size_t at = 15000 * 2;
+        QVERIFY(stereo[at] > 0.1f);
+        QVERIFY(std::abs(stereo[at + 1]) < 0.001f);
+        QVERIFY(mono[at] > 0.05f);
+        QCOMPARE(mono[at], mono[at + 1]);
+        QVERIFY(std::abs(mono[at] - stereo[at] / 2) < 0.01f);
+    }
+
 };
 
 QTEST_MAIN(CymtXTests)

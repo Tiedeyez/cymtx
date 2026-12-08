@@ -191,6 +191,7 @@ Player::Player(Library *library, Analyzer *analyzer, const QString &stateDirecto
 
     restore();
     m_engine.setVolume(float(m_volume));
+    m_engine.setMono(m_mono);
     applyEq();
 }
 
@@ -314,6 +315,9 @@ QJsonObject Player::status() const {
                   {"shuffle", m_shuffle},
                   {"repeat", m_repeat == RepeatOne ? "one" : m_repeat == RepeatAll ? "all" : "off"},
                   {"normalize", m_normalize},
+                  {"mono", m_mono},
+                  {"speed", m_speed},
+                  {"live", live()},
                   {"sleep", sleepRemaining()},
                   // So scripts (and tests) can wait for a scan to finish.
                   {"library", QJsonObject{{"scanning", m_library->scanning()},
@@ -448,6 +452,28 @@ void Player::setNormalize(bool on) {
     scheduleSave();
 }
 
+void Player::setMono(bool on) {
+    if (on == m_mono)
+        return;
+    m_mono = on;
+    m_engine.setMono(on);
+    emit settingsChanged();
+    scheduleSave();
+}
+
+void Player::setSpeed(double speed) {
+    // Steps of 5 %, from half speed to double.
+    speed = std::clamp(std::round(speed * 20) / 20, 0.5, 2.0);
+    if (std::abs(speed - m_speed) < 0.001)
+        return;
+    m_speed = speed;
+    emit settingsChanged();
+    scheduleSave();
+    // The song carries on from where it is, at the new speed.
+    if (hasTrack() && !live())
+        startTrack(m_index, m_position, m_playing);
+}
+
 void Player::setCalm(bool on) {
     if (on == m_calm)
         return;
@@ -576,11 +602,12 @@ Stream *Player::makeStream(const QString &path, double at) {
             broken->failNow(error.isEmpty() ? tr("CymtX can't play this.") : error);
             return broken;
         }
+        spec.tempo = m_speed;
         auto *stream = new Stream(path, spec, at);
         stream->start();
         return stream;
     }
-    auto *stream = new Stream(path, at);
+    auto *stream = new Stream(path, StreamSpec{path, false, false, m_speed}, at);
     stream->start();
     return stream;
 }
@@ -1297,6 +1324,7 @@ void Player::save() {
         {"volume", m_volume},
         {"settings", QJsonObject{{"blend", m_blend}, {"drift", m_drift}, {"shuffle", m_shuffle},
                                  {"repeat", m_repeat}, {"normalize", m_normalize}, {"calm", m_calm},
+                                 {"mono", m_mono}, {"speed", m_speed},
                                  {"visualName", visualNames().value(m_visualStyle)}, {"onboarded", m_onboarded}}},
         {"eq", QJsonObject{{"enabled", m_eqEnabled}, {"gains", gains}, {"preamp", m_eqPreamp},
                            {"preset", m_eqPreset}}},
@@ -1330,6 +1358,8 @@ void Player::restore() {
     m_repeat = std::clamp(settings.value("repeat").toInt(0), 0, 2);
     m_normalize = settings.value("normalize").toBool(true);
     m_calm = settings.value("calm").toBool(false);
+    m_mono = settings.value("mono").toBool(false);
+    m_speed = std::clamp(settings.value("speed").toDouble(1.0), 0.5, 2.0);
     m_onboarded = settings.value("onboarded").toBool(false);
     m_visualStyle = visualFromSaved(settings);
     const QJsonObject eq = root.value("eq").toObject();
