@@ -91,7 +91,8 @@ Rectangle {
                 { view: 4, glyph: "moment", label: qsTr("Moments"), key: "4" },
                 { view: 5, glyph: "top", label: qsTr("Most played"), key: "5" },
                 { view: 6, glyph: "history", label: qsTr("Lost & Found"), key: "6" },
-                { view: 7, glyph: "doctor", label: qsTr("Library Doctor"), key: "7" }
+                { view: 7, glyph: "doctor", label: qsTr("Library Doctor"), key: "7" },
+                { view: 9, glyph: "radio", label: qsTr("Radio"), key: "9" }
             ]
             delegate: AbstractButton {
                 id: item
@@ -161,6 +162,7 @@ Rectangle {
                     // The number key that opens this view, shown as a key on hover.
                     Keycap {
                         label: item.modelData.key
+                        visible: item.modelData.key.length > 0
                         opacity: item.hovered ? 1 : 0
                         Behavior on opacity { NumberAnimation { duration: Style.quick; easing.type: Easing.OutCubic } }
                     }

@@ -30,6 +30,7 @@
 #include <mutex>
 #include "relay.h"
 #include "sources.h"
+#include "radio.h"
 #include <QTest>
 #include <QThread>
 #include <QTcpServer>
@@ -129,6 +130,7 @@ bool waitDecoded(Stream &s) {
 class TestHttpServer {
 public:
     QByteArray body;
+    QHash<QString, QByteArray> files;  // more paths, served as-is
     QByteArray requiredHeader;  // "name: value" the request must carry
     int icyInterval = 0;
     QByteArray icyTitle;
@@ -207,6 +209,16 @@ private:
                     }
                 }
                 s->write(out);
+                s->disconnectFromHost();
+                return;
+            }
+            const QString path = QString::fromLatin1(lines.value(0).split(' ').value(1));
+            if (files.contains(path)) {
+                const QByteArray file = files.value(path);
+                const QByteArray type = path.endsWith(".m3u8") ? "application/vnd.apple.mpegurl"
+                                        : path.endsWith(".pls") ? "audio/x-scpls" : "video/mp2t";
+                s->write("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " +
+                         QByteArray::number(file.size()) + "\r\nConnection: close\r\n\r\n" + file);
                 s->disconnectFromHost();
                 return;
             }
@@ -3754,6 +3766,172 @@ private slots:
         const long long frames = drainFrames(stream);
         QVERIFY2(!stream.failed(), qPrintable(stream.error()));
         QVERIFY2(std::abs(frames - 2 * 48000) < 2000, qPrintable(QString::number(frames)));
+    }
+
+    void hlsPlaylistsAreRewrittenToTheRelay() {
+        const QByteArray playlist =
+            "#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXT-X-KEY:METHOD=AES-128,URI=\"key.bin\"\n"
+            "#EXT-X-MAP:URI=\"https://cdn.example/init.mp4\"\n#EXTINF:2,\nseg1.ts\n#EXTINF:2,\n"
+            "https://cdn.example/seg2.ts\nfile:///etc/passwd\n#EXT-X-MEDIA:URI=\"data:x\"\n";
+        QVERIFY(Relay::isHls(playlist));
+        QVERIFY(!Relay::isHls("#EXTM3U\nhttp://a/b.mp3\n"));
+        QStringList seen;
+        const QByteArray out = Relay::rewriteHls(playlist, QUrl("http://radio.example/live/index.m3u8"),
+                                                 [&](const QUrl &u) {
+                                                     seen << u.toString();
+                                                     return QString("http://127.0.0.1:1/s/%1").arg(seen.size());
+                                                 });
+        QCOMPARE(seen, (QStringList{"http://radio.example/live/key.bin", "https://cdn.example/init.mp4",
+                                    "http://radio.example/live/seg1.ts", "https://cdn.example/seg2.ts"}));
+        QVERIFY(out.contains("URI=\"http://127.0.0.1:1/s/1\""));
+        QVERIFY(!out.contains("example"));
+        QVERIFY(!out.contains("file:"));
+        QVERIFY(!out.contains("data:"));  // the whole tag goes, not just the address
+        QVERIFY(out.contains("#EXTINF:2,"));
+
+        QCOMPARE(Relay::firstEntry("[playlist]\nNumberOfEntries=2\nFile1=http://s.example:8000/stream\nTitle1=x\n",
+                                   QUrl("http://a.example/x.pls")),
+                 QUrl("http://s.example:8000/stream"));
+        QCOMPARE(Relay::firstEntry("#EXTM3U\n#EXTINF:-1,Station\nfile:///etc/passwd\nlive.mp3\n",
+                                   QUrl("https://a.example/dir/x.m3u")),
+                 QUrl("https://a.example/dir/live.mp3"));
+        QVERIFY(!Relay::firstEntry("nothing here\n", QUrl("https://a.example/")).isValid());
+    }
+
+    void hlsRadioPlaysThroughTheRelay() {
+        QTemporaryDir dir, state;
+        QProcess ffmpeg;
+        ffmpeg.setWorkingDirectory(dir.path());
+        ffmpeg.start(Safety::systemTool("ffmpeg"),
+                     {"-v", "error", "-f", "lavfi", "-i", "sine=f=330:d=4:sample_rate=48000", "-c:a", "aac", "-f",
+                      "hls", "-hls_time", "2", "-hls_list_size", "0", "-hls_segment_filename", "seg%d.ts",
+                      "index.m3u8"});
+        QVERIFY(ffmpeg.waitForFinished(30000));
+        QCOMPARE(ffmpeg.exitCode(), 0);
+        TestHttpServer server;
+        for (const QString &name : QDir(dir.path()).entryList(QDir::Files)) {
+            QFile f(dir.filePath(name));
+            QVERIFY(f.open(QIODevice::ReadOnly));
+            server.files.insert("/live/" + name, f.readAll());
+        }
+        Sources sources(state.path());
+        const QString url = server.url("/live/index.m3u8");
+        sources.setProvider("radio", {[url](const QString &, RelayTarget &target, bool &live, QString &) {
+                                          target.url = QUrl(url);
+                                          live = true;
+                                          return true;
+                                      },
+                                      {}});
+        StreamSpec spec;
+        QString error;
+        QVERIFY(sources.open("radio:hls", spec, error));
+        Stream stream("radio:hls", spec, 0);
+        stream.start();
+        const long long frames = drainFrames(stream);
+        QVERIFY2(!stream.failed(), qPrintable(stream.error()));
+        QVERIFY2(std::abs(frames - 4 * 48000) < 6000, qPrintable(QString::number(frames)));
+        std::lock_guard g(server.lock);
+        QVERIFY(server.paths.contains("/live/seg0.ts"));
+        QVERIFY(server.paths.contains("/live/seg1.ts"));
+    }
+
+    void plsPointsTheRelayAtTheStream() {
+        QTemporaryDir dir, state;
+        const QString wav = dir.filePath("s.wav");
+        writeWav(wav, std::vector<float>(48000, 0.2f));
+        QFile f(wav);
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        TestHttpServer server;
+        server.body = f.readAll();
+        server.files.insert("/listen.pls", "[playlist]\nFile1=" + server.url("/stream").toLatin1() + "\n");
+        Sources sources(state.path());
+        const QString url = server.url("/listen.pls");
+        sources.setProvider("radio", {[url](const QString &, RelayTarget &target, bool &live, QString &) {
+                                          target.url = QUrl(url);
+                                          live = true;
+                                          return true;
+                                      },
+                                      {}});
+        StreamSpec spec;
+        QString error;
+        QVERIFY(sources.open("radio:pls", spec, error));
+        Stream stream("radio:pls", spec, 0);
+        stream.start();
+        const long long frames = drainFrames(stream);
+        QVERIFY2(!stream.failed(), qPrintable(stream.error()));
+        QVERIFY2(std::abs(frames - 48000) < 2000, qPrintable(QString::number(frames)));
+    }
+
+    void radioStationsAreCleanedUp() {
+        QJsonObject good{{"stationuuid", "960e57c5-0601-11e8-ae97-52543be04c81"},
+                         {"name", "  Jazz\u0007   FM  "},
+                         {"url", "http://old.example/x.pls"},
+                         {"url_resolved", "https://stream.example/jazz"},
+                         {"favicon", "javascript:alert(1)"},
+                         {"tags", "jazz,Jazz,smooth jazz,,lounge"},
+                         {"countrycode", "us"},
+                         {"codec", "MP3"},
+                         {"bitrate", 128}};
+        const QVariantMap s = Radio::parseStation(good);
+        QCOMPARE(s.value("name").toString(), QString("Jazz FM"));
+        QCOMPARE(s.value("url").toString(), QString("https://stream.example/jazz"));
+        QVERIFY(s.value("favicon").toString().isEmpty());
+        QCOMPARE(s.value("tags").toStringList(), (QStringList{"jazz", "smooth jazz", "lounge"}));
+        QCOMPARE(s.value("countrycode").toString(), QString("US"));
+        QJsonObject noStream = good;
+        noStream["url_resolved"] = "file:///etc/passwd";
+        noStream["url"] = "rtsp://x/";
+        QVERIFY(Radio::parseStation(noStream).isEmpty());
+        QJsonObject badId = good;
+        badId["stationuuid"] = "../../etc";
+        QVERIFY(Radio::parseStation(badId).isEmpty());
+    }
+
+    void radioSearchesFavouritesAndPlaysThroughTheRelay() {
+        QTemporaryDir state;
+        TestHttpServer server;
+        const QByteArray station =
+            "{\"stationuuid\":\"aaaaaaaa-1111-2222-3333-444444444444\",\"name\":\"Test Radio\","
+            "\"url_resolved\":\"" + server.url("/live").toLatin1() + "\",\"tags\":\"jazz\",\"country\":\"Testland\","
+            "\"countrycode\":\"TL\",\"codec\":\"MP3\",\"bitrate\":128}";
+        server.body = "[" + station + ",{\"stationuuid\":\"\",\"name\":\"broken\"}]";
+        Sources sources(state.path());
+        QVariantMap first;
+        {
+            Radio radio(&sources, nullptr, state.path());
+            radio.setEndpoint(server.url(""));
+            QSignalSpy found(&radio, &Radio::stationsChanged);
+            radio.search("test", "jazz", "tl");
+            QTRY_COMPARE_WITH_TIMEOUT(found.count(), 1, 10000);
+            QCOMPARE(radio.stations().size(), 1);
+            first = radio.stations().first().toMap();
+            QCOMPARE(first.value("name").toString(), QString("Test Radio"));
+            {
+                std::lock_guard g(server.lock);
+                const QString path = server.paths.last();
+                QVERIFY(path.startsWith("/json/stations/search?"));
+                QVERIFY(path.contains("name=test"));
+                QVERIFY(path.contains("tag=jazz"));
+                QVERIFY(path.contains("countrycode=TL"));
+                QVERIFY(path.contains("hidebroken=true"));
+            }
+            radio.toggleFavourite(first);
+            QVERIFY(radio.isFavourite(first.value("uuid").toString()));
+            StreamSpec spec;
+            QString error;
+            QVERIFY2(sources.open(Radio::uri(first.value("uuid").toString()), spec, error), qPrintable(error));
+            QVERIFY(spec.live);
+            QVERIFY(!sources.open("radio:unknown", spec, error));
+            QVERIFY(!error.isEmpty());
+        }
+        Sources again(state.path());
+        Radio restored(&again, nullptr, state.path());
+        QCOMPARE(restored.favourites().size(), 1);
+        QCOMPARE(restored.favourites().first().toMap().value("name").toString(), QString("Test Radio"));
+        Track t;
+        QVERIFY(again.describe(Radio::uri(first.value("uuid").toString()), t));
+        QCOMPARE(t.title, QString("Test Radio"));
+        QVERIFY(again.live(Radio::uri(first.value("uuid").toString())));
     }
 
 };

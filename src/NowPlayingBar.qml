@@ -169,12 +169,13 @@ Rectangle {
                     Layout.fillWidth: true
                     position: player.position
                     duration: player.duration
+                    enabled: !player.live
                     moments: player.currentMoments
                     blendFrom: player.blendIn >= 0 ? player.position + player.blendIn : -1
                 }
                 Text {
                     textFormat: Text.PlainText
-                    text: Style.clock(player.duration)
+                    text: player.live ? qsTr("LIVE") : Style.clock(player.duration)
                     color: Style.muted
                     font.pixelSize: Style.fontSmall
                     font.features: { "tnum": 1 }

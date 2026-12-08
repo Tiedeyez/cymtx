@@ -1,4 +1,7 @@
 #include "cli.h"
+#include "radio.h"
+#include <QEventLoop>
+#include <QTimer>
 
 #include <QCoreApplication>
 #include <QDir>
@@ -80,6 +83,13 @@ Library Doctor (needs no running CymtX; every write is logged and can be undone)
   doctor apply <answers.json>  Write many: [{"path":..,"field":..,"value":..}],
                                undone together
   doctor undo                  Take back the last fix, set or apply, whole
+
+Internet radio (radio-browser.info):
+  radio search <words> [--tag t] [--country CC]
+                               Find stations (needs no running CymtX)
+  radio tune <words>           Play the best match
+  radio play|queue|fav <uuid>  A station from a search, favourites or recent
+  radio favourites | recent    Your stations
 
 Commands that need no running CymtX:
   scan [--json]                Scan the music folders and report what's there
@@ -258,6 +268,11 @@ int remote(const QString &command, const QStringList &args, bool json) {
         return fail(reply.value("error").toString("the command failed"), json);
     if (json) {
         out() << QJsonDocument(reply).toJson(QJsonDocument::Compact) << "\n";
+        return 0;
+    }
+    if (reply.contains("lines")) {
+        for (const auto &line : reply.value("lines").toArray())
+            out() << line.toString() << "\n";
         return 0;
     }
     if (command == "queue") {
@@ -649,11 +664,68 @@ bool installSkill(QString *error, bool force) {
 }
 
 
+
+// `cymtx radio search|tune` look the directory up from here (a search needs
+// the network, and the control socket answers at once); playing and
+// favourites go to the running CymtX.
+int radioCommand(QStringList args, bool json) {
+    const QString sub = args.isEmpty() ? QString() : args.takeFirst();
+    if (sub == "search" || sub == "tune") {
+        QString tag, country;
+        QStringList words;
+        for (int i = 0; i < args.size(); ++i) {
+            if (args[i] == "--tag" && i + 1 < args.size())
+                tag = args[++i];
+            else if (args[i] == "--country" && i + 1 < args.size())
+                country = args[++i];
+            else
+                words << args[i];
+        }
+        if (words.isEmpty() && tag.isEmpty() && country.isEmpty() && sub == "tune")
+            return fail("tune needs words, like: cymtx radio tune jazz", json);
+        Radio radio(nullptr, nullptr);
+        QEventLoop loop;
+        QObject::connect(&radio, &Radio::busyChanged, &loop, [&] {
+            if (!radio.busy())
+                loop.quit();
+        });
+        QTimer::singleShot(25000, &loop, &QEventLoop::quit);
+        radio.search(words.join(' '), tag, country);
+        if (radio.busy())
+            loop.exec();
+        if (!radio.error().isEmpty())
+            return fail(radio.error(), json);
+        const QVariantList stations = radio.stations();
+        if (sub == "tune") {
+            if (stations.isEmpty())
+                return fail("no station matched", json);
+            const QString station =
+                QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(stations.first().toMap())).toJson(QJsonDocument::Compact));
+            return remote("radio", {"play", station}, json);
+        }
+        if (json) {
+            QJsonArray all;
+            for (const QVariant &v : stations)
+                all.append(QJsonObject::fromVariantMap(v.toMap()));
+            out() << QJsonDocument(QJsonObject{{"ok", true}, {"stations", all}}).toJson(QJsonDocument::Compact) << "\n";
+            return 0;
+        }
+        if (stations.isEmpty())
+            out() << "No stations matched.\n";
+        for (const QVariant &v : stations)
+            out() << Radio::describe(v.toMap()) << "\n";
+        if (!stations.isEmpty())
+            out() << "\nPlay one with: cymtx radio play <uuid>\n";
+        return 0;
+    }
+    return remote("radio", QStringList{sub} + args, json);
+}
+
 bool isCommand(const QStringList &arguments) {
     static const QStringList commands{"status", "play", "pause", "toggle", "next", "previous", "prev", "seek",
                                       "volume", "add", "playnext", "queue", "clear", "moment", "blend", "drift",
                                       "shuffle", "normalize", "repeat", "sleep", "rescan", "scan", "analyze", "lyrics", "visual", "playlist",
-                                      "doctor", "skill", "grab", "ui", "help", "-h", "--help", "-v", "--version"};
+                                      "doctor", "skill", "grab", "ui", "radio", "help", "-h", "--help", "-v", "--version"};
     return arguments.size() > 1 && commands.contains(arguments[1]);
 }
 
@@ -678,6 +750,8 @@ int run(const QStringList &arguments) {
         return doctor(args, json);
     if (command == "skill")
         return skill(args);
+    if (command == "radio")
+        return radioCommand(args, json);
     if (command == "prev")
         command = "previous";
     static const QStringList needArgument{"seek", "volume", "add", "playnext", "blend", "drift", "shuffle",

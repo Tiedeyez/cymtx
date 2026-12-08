@@ -93,7 +93,11 @@ void Stream::run() {
         // CymtX itself fetches the real one (src/relay.h).
         // No ffmpeg reconnect options: on a stream that ends they retry in a
         // tight loop. A station that drops is restarted by the player.
-        argv.insert(argv.end(), {"-protocol_whitelist", "http,tcp", "-rw_timeout", "30000000"});
+        // crypto: AES-128 HLS, whose keys come through the relay too. Only
+        // audio demuxers and HLS are allowed to open what arrives.
+        argv.insert(argv.end(), {"-protocol_whitelist", "http,tcp,crypto", "-format_whitelist",
+                                 "hls,aac,adts,aiff,ape,asf,dsf,flac,loas,matroska,mov,mp3,mpegts,ogg,wav,wv",
+                                 "-rw_timeout", "30000000"});
     } else {
         // A "song" that is really a playlist (HLS, concat) can't make
         // ffmpeg reach the network: local files only.

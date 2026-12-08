@@ -11,6 +11,7 @@
 #include <QTcpSocket>
 #include <QThread>
 #include <QTimer>
+#include <memory>
 
 namespace {
 constexpr int MaxRequestHeader = 8192;
@@ -84,6 +85,18 @@ QByteArray Relay::IcyFilter::feed(const QByteArray &bytes) {
 
 // ---- server ---------------------------------------------------------------
 
+// Everything one request to the relay needs while it streams.
+struct RelaySession {
+    QNetworkReply *reply = nullptr;
+    QPointer<QTcpSocket> client;
+    RelayTarget target;
+    std::unique_ptr<Relay::IcyFilter> filter;
+    bool answered = false;
+    bool playlist = false;
+    QByteArray collected;
+};
+
+
 class RelayServer : public QObject {
 public:
     explicit RelayServer(Relay *relay) : m_relay(relay) {}
@@ -97,6 +110,8 @@ public:
         });
         return m_server->listen(QHostAddress::LocalHost, 0) ? m_server->serverPort() : 0;
     }
+
+    static void finishPlaylist(Relay *relay, RelaySession &session);
 
 private:
     void serve(QTcpSocket *socket);
@@ -122,6 +137,15 @@ void refuse(QTcpSocket *socket, int status) {
     socket->write("HTTP/1.1 " + QByteArray::number(status) + ' ' + reason(status) +
                   "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     socket->disconnectFromHost();
+}
+} // namespace
+
+namespace {
+bool looksLikePlaylist(const QByteArray &contentType, const QUrl &url) {
+    const QByteArray type = contentType.toLower();
+    const QString path = url.path().toLower();
+    return type.contains("mpegurl") || type.contains("scpls") || path.endsWith(".m3u8") || path.endsWith(".m3u") ||
+           path.endsWith(".pls");
 }
 } // namespace
 
@@ -151,8 +175,8 @@ void RelayServer::serve(QTcpSocket *socket) {
         const QList<QByteArray> request = lines.value(0).trimmed().split(' ');
         if (request.size() < 2 || request[0] != "GET")
             return refuse(socket, 405);
-        RelayTarget target;
-        if (!m_relay->lookup(request[1], target))
+        auto session = std::make_shared<RelaySession>();
+        if (!m_relay->lookup(request[1], session->target))
             return refuse(socket, 404);
         QByteArray range;
         for (const QByteArray &line : lines.mid(1)) {
@@ -160,7 +184,7 @@ void RelayServer::serve(QTcpSocket *socket) {
             if (colon > 0 && line.left(colon).trimmed().toLower() == "range")
                 range = line.mid(colon + 1).trimmed();
         }
-
+        const RelayTarget &target = session->target;
         QNetworkRequest upstream(target.url);
         Net::Headers headers = target.headers;
         if (!range.isEmpty() && !target.icy)
@@ -169,31 +193,36 @@ void RelayServer::serve(QTcpSocket *socket) {
             headers.append(qMakePair(QByteArray("Icy-MetaData"), QByteArray("1")));
         // Live radio sends nothing for a while only when it is broken.
         Net::prepare(upstream, headers, 20000);
-        QNetworkReply *reply = m_network->get(upstream);
-        reply->setReadBufferSize(ReplyBuffer);
-        QPointer<QTcpSocket> client(socket);
-        auto filter = std::make_shared<std::unique_ptr<Relay::IcyFilter>>();
-        auto answered = std::make_shared<bool>(false);
-        const QString key = target.key;
+        session->reply = m_network->get(upstream);
+        session->reply->setReadBufferSize(ReplyBuffer);
+        session->client = socket;
+        Relay *relay = m_relay;
 
-        auto answer = [reply, client, filter, answered, target] {
-            if (*answered || !client)
+        auto answer = [session] {
+            QNetworkReply *reply = session->reply;
+            if (session->answered || !session->client)
                 return;
-            *answered = true;
+            session->answered = true;
             const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
             if (status < 200 || status >= 300) {
-                refuse(client, status == 416 ? 416 : status == 404 ? 404 : 502);
+                refuse(session->client, status == 416 ? 416 : status == 404 ? 404 : 502);
                 reply->abort();
                 return;
             }
-            QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reason(status) + "\r\n";
             const QByteArray type = reply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
+            if (looksLikePlaylist(type, reply->url()) && session->target.depth < Relay::MaxPlaylistDepth) {
+                // Read the whole (small) playlist, then answer with it
+                // rewritten: see finishPlaylist().
+                session->playlist = true;
+                return;
+            }
+            QByteArray out = "HTTP/1.1 " + QByteArray::number(status) + ' ' + reason(status) + "\r\n";
             if (!type.isEmpty() && Net::cleanHeader("Content-Type", type))
                 out += "Content-Type: " + type + "\r\n";
             const int interval = reply->rawHeader("icy-metaint").toInt();
-            if (target.icy && interval > 0 && interval < 1 << 20)
-                *filter = std::make_unique<Relay::IcyFilter>(interval);
-            if (!*filter) {
+            if (session->target.icy && interval > 0 && interval < 1 << 20)
+                session->filter = std::make_unique<Relay::IcyFilter>(interval);
+            if (!session->filter) {
                 const QByteArray length = reply->rawHeader("Content-Length");
                 if (!length.isEmpty() && Net::cleanHeader("Content-Length", length))
                     out += "Content-Length: " + length + "\r\n";
@@ -204,47 +233,152 @@ void RelayServer::serve(QTcpSocket *socket) {
                     out += "Accept-Ranges: bytes\r\n";
             }
             out += "Connection: close\r\n\r\n";
-            client->write(out);
+            session->client->write(out);
         };
 
-        auto pump = [this, reply, client, filter, answered, answer, key] {
-            if (!client)
+        auto pump = [session, relay, answer] {
+            QNetworkReply *reply = session->reply;
+            if (!session->client)
                 return;
-            if (!*answered)
+            if (!session->answered)
                 answer();
-            if (!client || client->state() != QAbstractSocket::ConnectedState)
+            if (!session->client || session->client->state() != QAbstractSocket::ConnectedState)
                 return;
+            if (session->playlist) {
+                session->collected += reply->readAll();
+                if (session->collected.size() > Relay::MaxPlaylist) {
+                    refuse(session->client, 502);
+                    reply->abort();
+                }
+                return;
+            }
             // Backpressure: ffmpeg reads only while CymtX's ring has room,
             // so stop pulling from the network while the socket is full.
-            while (client->bytesToWrite() < SocketHighWater && reply->bytesAvailable() > 0) {
+            while (session->client->bytesToWrite() < SocketHighWater && reply->bytesAvailable() > 0) {
                 QByteArray chunk = reply->read(64 * 1024);
-                if (*filter) {
-                    chunk = (*filter)->feed(chunk);
-                    for (const QString &title : (*filter)->titles())
-                        QMetaObject::invokeMethod(m_relay, [r = m_relay, key, title] { emit r->streamTitle(key, title); },
+                if (session->filter) {
+                    chunk = session->filter->feed(chunk);
+                    const QString key = session->target.key;
+                    for (const QString &title : session->filter->titles())
+                        QMetaObject::invokeMethod(relay, [relay, key, title] { emit relay->streamTitle(key, title); },
                                                   Qt::QueuedConnection);
                 }
-                client->write(chunk);
+                session->client->write(chunk);
             }
         };
 
-        connect(reply, &QNetworkReply::metaDataChanged, socket, answer);
-        connect(reply, &QNetworkReply::readyRead, socket, pump);
-        connect(socket, &QTcpSocket::bytesWritten, reply, pump);
-        connect(reply, &QNetworkReply::finished, socket, [reply, client, pump, answered] {
-            if (!*answered && client && reply->error() != QNetworkReply::NoError) {
-                refuse(client, 502);
-            } else {
-                pump();
-                if (client && reply->bytesAvailable() == 0)
-                    client->disconnectFromHost();
+        connect(session->reply, &QNetworkReply::metaDataChanged, socket, answer);
+        connect(session->reply, &QNetworkReply::readyRead, socket, pump);
+        connect(socket, &QTcpSocket::bytesWritten, session->reply, pump);
+        connect(session->reply, &QNetworkReply::finished, socket, [session, pump, relay] {
+            QNetworkReply *reply = session->reply;
+            if (!session->answered && session->client && reply->error() != QNetworkReply::NoError) {
+                refuse(session->client, 502);
+                return;
             }
+            pump();
+            if (!session->client)
+                return;
+            if (session->playlist) {
+                finishPlaylist(relay, *session);
+                return;
+            }
+            if (reply->bytesAvailable() == 0)
+                session->client->disconnectFromHost();
         });
-        connect(socket, &QObject::destroyed, reply, [reply] {
+        connect(socket, &QObject::destroyed, session->reply, [reply = session->reply] {
             reply->abort();
             reply->deleteLater();
         });
     });
+}
+
+void RelayServer::finishPlaylist(Relay *relay, RelaySession &session) {
+    const QUrl base = session.reply->url();
+    RelayTarget child = session.target;
+    child.depth = session.target.depth + 1;
+    auto publish = [relay, child](const QUrl &url, bool icy) {
+        RelayTarget t = child;
+        t.url = url;
+        t.icy = icy;
+        return relay->publish(t);
+    };
+    if (Relay::isHls(session.collected)) {
+        // Every address in the playlist becomes a relay address, so the
+        // segments come through CymtX too (with the same limits).
+        const QByteArray body = Relay::rewriteHls(session.collected, base, [&](const QUrl &u) { return publish(u, false); });
+        session.client->write("HTTP/1.1 200 OK\r\nContent-Type: application/vnd.apple.mpegurl\r\nContent-Length: " +
+                              QByteArray::number(body.size()) + "\r\nConnection: close\r\n\r\n" + body);
+        session.client->disconnectFromHost();
+        return;
+    }
+    // A .pls or plain .m3u that names the real stream: send ffmpeg there,
+    // through the relay again.
+    const QUrl first = Relay::firstEntry(session.collected, base);
+    const QString location = first.isValid() ? publish(first, session.target.icy) : QString();
+    if (location.isEmpty())
+        return refuse(session.client, 502);
+    session.client->write("HTTP/1.1 302 Found\r\nLocation: " + location.toLatin1() +
+                          "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    session.client->disconnectFromHost();
+}
+
+bool Relay::isHls(const QByteArray &body) { return body.trimmed().startsWith("#EXTM3U") && body.contains("#EXT-X-"); }
+
+QByteArray Relay::rewriteHls(const QByteArray &body, const QUrl &base, const std::function<QString(const QUrl &)> &publish) {
+    static const QRegularExpression uriAttribute(QStringLiteral("URI=\"([^\"]*)\""));
+    QByteArray out;
+    for (const QByteArray &raw : body.split('\n')) {
+        const QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty()) {
+            out += '\n';
+            continue;
+        }
+        if (line.startsWith('#')) {
+            QString rewritten = line;
+            bool dropped = false;
+            auto matches = uriAttribute.globalMatch(line);
+            while (matches.hasNext()) {
+                const auto m = matches.next();
+                const QUrl target = base.resolved(QUrl(m.captured(1)));
+                const QString local = Net::allowedUrl(target) ? publish(target) : QString();
+                if (local.isEmpty()) {
+                    dropped = true;
+                    break;
+                }
+                rewritten.replace(m.captured(0), QStringLiteral("URI=\"%1\"").arg(local));
+            }
+            if (!dropped)
+                out += rewritten.toUtf8() + '\n';
+            continue;
+        }
+        const QUrl target = base.resolved(QUrl(line));
+        const QString local = Net::allowedUrl(target) ? publish(target) : QString();
+        if (!local.isEmpty())
+            out += local.toUtf8() + '\n';
+    }
+    return out;
+}
+
+QUrl Relay::firstEntry(const QByteArray &body, const QUrl &base) {
+    for (const QByteArray &raw : body.split('\n')) {
+        QString line = QString::fromUtf8(raw).trimmed();
+        if (line.isEmpty() || line.startsWith('#') || line.startsWith('['))
+            continue;
+        // .pls: File1=http://...
+        static const QRegularExpression fileKey(QStringLiteral("^File\\d+=(.*)$"), QRegularExpression::CaseInsensitiveOption);
+        const auto m = fileKey.match(line);
+        if (m.hasMatch())
+            line = m.captured(1).trimmed();
+        else if (line.contains('='))
+            continue;
+        if (line.contains(QRegularExpression(QStringLiteral("\\s"))))
+            continue;  // words, not an address
+        const QUrl url = base.resolved(QUrl(line, QUrl::StrictMode));
+        if (Net::allowedUrl(url))
+            return url;
+    }
+    return {};
 }
 
 // ---- relay ----------------------------------------------------------------
@@ -283,13 +417,38 @@ Relay::~Relay() {
 QString Relay::publish(const RelayTarget &target) {
     if (m_base.isEmpty() || !Net::allowedUrl(target.url))
         return {};
+    // The upstream file's extension rides along: ffmpeg's HLS reader only
+    // opens segments whose names look like media.
+    QString suffix;
+    const QString name = target.url.fileName();
+    const int dot = name.lastIndexOf('.');
+    if (dot > 0) {
+        const QString ext = name.mid(dot + 1).toLower();
+        static const QRegularExpression plain(QStringLiteral("^[a-z0-9]{1,5}$"));
+        if (plain.match(ext).hasMatch())
+            suffix = '.' + ext;
+    }
+    QString signature = target.url.toString(QUrl::FullyEncoded) + '\n' + target.key + (target.icy ? "\ni" : "\n") +
+                        QString::number(target.depth);
+    for (const auto &[n, v] : target.headers)
+        signature += '\n' + QString::fromLatin1(n) + ':' + QString::fromLatin1(v);
     QMutexLocker lock(&m_lock);
-    const QString id = QString::number(++m_next);
-    m_targets.insert(id, target);
+    QString id = m_bySignature.value(signature);
+    if (id.isEmpty()) {
+        id = QString::number(++m_next);
+        m_targets.insert(id, target);
+        m_bySignature.insert(signature, id);
+        m_signatures.insert(id, signature);
+    } else {
+        m_order.removeOne(id);
+    }
     m_order << id;
-    while (m_order.size() > MaxTargets)
-        m_targets.remove(m_order.takeFirst());
-    return m_base + id;
+    while (m_order.size() > MaxTargets) {
+        const QString old = m_order.takeFirst();
+        m_targets.remove(old);
+        m_bySignature.remove(m_signatures.take(old));
+    }
+    return m_base + id + suffix;
 }
 
 bool Relay::lookup(const QByteArray &path, RelayTarget &out) {
@@ -299,8 +458,9 @@ bool Relay::lookup(const QByteArray &path, RelayTarget &out) {
     const QString p = QString::fromLatin1(path);
     if (!p.startsWith(prefix))
         return false;
+    const QString id = p.mid(prefix.size()).section('.', 0, 0);
     QMutexLocker lock(&m_lock);
-    const auto it = m_targets.constFind(p.mid(prefix.size()));
+    const auto it = m_targets.constFind(id);
     if (it == m_targets.constEnd())
         return false;
     out = it.value();

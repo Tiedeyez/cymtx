@@ -297,6 +297,8 @@ QJsonObject Remote::handle(const QJsonObject &request) {
 
     if (cmd == "ping")
         return {{"ok", true}};
+    if (const auto extra = m_commands.constFind(cmd); extra != m_commands.constEnd())
+        return extra.value()(args);
     if (cmd == "playlist")
         return playlistCommand(args);
     if (cmd == "lyrics") {

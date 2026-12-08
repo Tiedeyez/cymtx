@@ -5,6 +5,7 @@
 #include <QObject>
 #include <QString>
 #include <QUrl>
+#include <functional>
 #include "net.h"
 
 class QThread;
@@ -21,6 +22,7 @@ struct RelayTarget {
     Net::Headers headers;
     bool icy = false;  // ask for and strip ICY metadata (radio)
     QString key;       // the queue item the stream titles belong to
+    int depth = 0;     // playlists followed to get here
 };
 
 class Relay : public QObject {
@@ -34,7 +36,18 @@ public:
     // The target a loopback path stands for; false for anything else.
     bool lookup(const QByteArray &path, RelayTarget &out);
 
-    static constexpr int MaxTargets = 256;
+    static constexpr int MaxTargets = 4096;
+    static constexpr int MaxPlaylist = 1 << 20;
+    static constexpr int MaxPlaylistDepth = 3;
+
+    // Playlists on the way to the audio (exposed for tests).
+    static bool isHls(const QByteArray &body);
+    // Every URI line and URI="..." attribute replaced by publish(url);
+    // a line whose address can't be relayed is dropped.
+    static QByteArray rewriteHls(const QByteArray &body, const QUrl &base,
+                                 const std::function<QString(const QUrl &)> &publish);
+    // The first stream a .pls or plain .m3u names.
+    static QUrl firstEntry(const QByteArray &body, const QUrl &base);
 
     // Splits ICY metadata out of a stream: feed() returns the audio bytes
     // and collects any StreamTitle seen. Exposed for tests.
@@ -64,6 +77,7 @@ private:
     QString m_base;  // http://127.0.0.1:<port>/<secret>/
     QMutex m_lock;
     QHash<QString, RelayTarget> m_targets;
+    QHash<QString, QString> m_bySignature, m_signatures;
     QStringList m_order;
     quint64 m_next = 0;
 };

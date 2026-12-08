@@ -815,6 +815,11 @@ QVariantMap Library::albumInfo(const QString &id) const {
 QStringList Library::expand(const QStringList &paths) {
     QStringList files;
     for (const QString &arg : paths) {
+        // Radio, server songs and podcast episodes pass through as they are.
+        if (Sources::isRemote(arg)) {
+            files << arg;
+            continue;
+        }
         const QFileInfo info(arg);
         if (info.isDir()) {
             QStringList found;

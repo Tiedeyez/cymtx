@@ -28,6 +28,7 @@
 #include "lyrics.h"
 #include "player.h"
 #include "sources.h"
+#include "radio.h"
 #include "playlists.h"
 #include "remote.h"
 #include "sandplate.h"
@@ -118,8 +119,10 @@ int main(int argc, char *argv[]) {
     QObject::connect(&playlists, &Playlists::message, &player, &Player::message);
     // Lyrics follow the song: a new song looks them up, every position
     // update moves the line being sung.
+    Radio radio(&sources, &player);
     LyricsService lyrics;
     remote.setLyrics(&lyrics);
+    remote.addCommand("radio", [&radio](const QStringList &args) { return radio.command(args); });
     auto loadLyrics = [&] {
         lyrics.load(player.currentPath(), player.title(), player.artist(), player.album(), player.duration());
     };
@@ -181,6 +184,7 @@ int main(int argc, char *argv[]) {
     context->setContextProperty("theme", &theme);
     context->setContextProperty("library", &library);
     context->setContextProperty("player", &player);
+    context->setContextProperty("radio", &radio);
     context->setContextProperty("lyrics", &lyrics);
     context->setContextProperty("headphones", &headphones);
     LibraryDoctor doctor(&library);

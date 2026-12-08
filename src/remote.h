@@ -1,5 +1,8 @@
 #pragma once
 
+#include <QHash>
+#include <functional>
+
 #include <QDBusAbstractAdaptor>
 #include <QDBusObjectPath>
 #include <QJsonObject>
@@ -133,6 +136,11 @@ public:
     // Lets `cymtx lyrics` read and steer the lyrics; optional.
     void setLyrics(LyricsService *lyrics) { m_lyrics = lyrics; }
     void setPlaylists(Playlists *playlists) { m_playlists = playlists; }
+    // A command another part of CymtX answers (radio, podcasts, servers...):
+    // it gets the arguments and returns the reply, {"ok":..} plus "lines"
+    // for the CLI to print.
+    using Command = std::function<QJsonObject(const QStringList &args)>;
+    void addCommand(const QString &name, Command command) { m_commands.insert(name, std::move(command)); }
 
 signals:
     void raiseRequested();
@@ -145,6 +153,7 @@ private:
     Player *m_player;
     LyricsService *m_lyrics = nullptr;
     Playlists *m_playlists = nullptr;
+    QHash<QString, Command> m_commands;
     QJsonObject playlistCommand(const QStringList &args);
     QString m_error;
     QLocalServer m_server;
