@@ -4752,9 +4752,23 @@ private slots:
         player.playPaths({song});
         player.pause();
         PhoneRemote phone(&player, config.path());
+        // A stand-in for `tailscale status --json`, so the owner comes from
+        // the same reading as in the app, never from this machine's tailnet.
+        QTemporaryDir bin;
+        const QString tool = bin.filePath("tailscale");
+        {
+            QFile f(tool);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("#!/bin/sh\n"
+                    "echo '{\"Self\":{\"DNSName\":\"box.tail.ts.net.\",\"UserID\":42},"
+                    "\"User\":{\"42\":{\"LoginName\":\"me@example.com\"}}}'\n");
+        }
+        QFile::setPermissions(tool, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        phone.setTailscaleTool(tool);
+        QSignalSpy read(&phone, &PhoneRemote::changed);
         phone.setEnabled(true);
         QVERIFY(phone.port() > 0);
-        phone.setOwner("me@example.com");
+        QTRY_VERIFY(read.count() >= 2);  // enabled, then the status read
         const QString base = QString("http://127.0.0.1:%1/").arg(phone.port());
         auto get = [&](const QString &path, const Net::Headers &headers = {}) {
             Net::Request r;
@@ -4820,6 +4834,7 @@ private slots:
         Player player(&library, &analyzer, state.path());
         player.setVolume(0);
         PhoneRemote phone(&player, config.path());
+        phone.setTailscaleTool({});  // never this machine's tailscale
         AudioOutput audio(&player.engine(), state.path());
         phone.setAudio(&audio);
         // Listed only while the phone remote is on.
@@ -4913,6 +4928,7 @@ private slots:
         Player player(&library, &analyzer, state.path());
         player.setVolume(0);
         PhoneRemote phone(&player, config.path());
+        phone.setTailscaleTool({});  // never this machine's tailscale
         AudioOutput audio(&player.engine(), state.path());
         Spectrum spectrum(&player.engine());
         phone.setAudio(&audio);
@@ -5010,6 +5026,7 @@ private slots:
         Player player(&library, &analyzer, state.path());
         player.setVolume(0);
         PhoneRemote phone(&player, config.path());
+        phone.setTailscaleTool({});  // never this machine's tailscale
         phone.setEnabled(true);
         const QString base = QString("http://127.0.0.1:%1/%2/").arg(phone.port()).arg(phone.token());
         const QByteArray secret = music.path().toUtf8();

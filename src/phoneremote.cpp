@@ -764,6 +764,10 @@ void PhoneRemote::sendVisual() {
     }
 }
 
+QString PhoneRemote::tailscaleTool() const {
+    return m_tailscaleSet ? m_tailscaleTool : Safety::systemTool("tailscale");
+}
+
 void PhoneRemote::readTailscale() {
     auto *ts = new QProcess(this);
     connect(ts, &QProcess::finished, this, [this, ts] {
@@ -778,7 +782,7 @@ void PhoneRemote::readTailscale() {
         m_host = host;
         emit changed();
     });
-    const QString tool = Safety::systemTool("tailscale");
+    const QString tool = tailscaleTool();
     if (tool.isEmpty()) {
         ts->deleteLater();
         return;
@@ -789,7 +793,7 @@ void PhoneRemote::readTailscale() {
 void PhoneRemote::share() {
     if (!m_enabled)
         setEnabled(true);
-    const QString tool = Safety::systemTool("tailscale");
+    const QString tool = tailscaleTool();
     if (tool.isEmpty() || !m_server.isListening()) {
         m_error = tr("Tailscale isn't installed, so the remote stays on this computer.");
         emit changed();
@@ -810,7 +814,7 @@ void PhoneRemote::share() {
 }
 
 void PhoneRemote::unshare() {
-    const QString tool = Safety::systemTool("tailscale");
+    const QString tool = tailscaleTool();
     if (tool.isEmpty())
         return;
     auto *off = new QProcess(this);
