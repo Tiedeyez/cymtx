@@ -31,7 +31,9 @@ class QTcpSocket;
 // Two locks, like omacode's: a long random token in the address, checked on
 // every request, and on the tailnet, the Tailscale-User-Login header that
 // tailscale serve adds must be you (a local program could set that header
-// itself, which is why the token is always needed too).
+// itself, which is why the token is always needed too). Shared, tailscale
+// serve gets a listener of its own, which refuses a request without that
+// header: a tagged device, or anything else that leaves it out, is never you.
 class PhoneRemote : public QObject {
     Q_OBJECT
     Q_PROPERTY(bool enabled READ enabled WRITE setEnabled NOTIFY changed)
@@ -51,6 +53,8 @@ public:
     QString phoneLink() const { return m_shared && !m_host.isEmpty() ? "https://" + m_host + "/cymtx/" + m_token + "/" : QString(); }
     QString error() const { return m_error; }
     quint16 port() const { return m_server.serverPort(); }
+    // The listener tailscale serve sends the tailnet to (0 when not shared).
+    quint16 tailnetPort() const { return m_tailnet.serverPort(); }
     QString token() const { return m_token; }
 
     // The token from a request path ("/<token>/x" or "/cymtx/<token>/x");
@@ -82,7 +86,7 @@ public:
     }
 
 public slots:
-    // tailscale serve --bg --set-path /cymtx http://127.0.0.1:<port>
+    // tailscale serve --bg --set-path /cymtx http://127.0.0.1:<tailnetPort>
     void share();
     // Off the tailnet again.
     void unshare();
@@ -96,7 +100,8 @@ signals:
     void changed();
 
 private:
-    void serve(QTcpSocket *socket);
+    void serve(QTcpSocket *socket, bool tailnet);
+    bool openTailnet();
     void answer(QTcpSocket *socket, int status, const QByteArray &type, const QByteArray &body);
     QJsonObject handle(const QString &method, const QString &rest, const QUrlQuery &query, const QByteArray &body,
                        int &status);
@@ -138,7 +143,8 @@ private:
     QElapsedTimer m_clock;
     QString m_file;
     QTcpServer m_server;
+    QTcpServer m_tailnet;  // only tailscale serve points here
     bool m_enabled = false, m_shared = false, m_tailscaleSet = false;
     QString m_token, m_owner, m_host, m_error, m_tailscaleTool;
-    quint16 m_savedPort = 0;
+    quint16 m_savedPort = 0, m_savedTailnetPort = 0;
 };

@@ -4786,6 +4786,31 @@ private slots:
         QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "someone@else.com"}}).status, 403);
         QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "me@example.com"}}).status, 200);
         QCOMPARE(get("cymtx/" + phone.token() + "/app.js").status, 200);
+        // Shared, tailscale serve gets its own listener, where no login
+        // (a tagged device, say) is not you either.
+        QCOMPARE(phone.tailnetPort(), quint16(0));
+        phone.share();
+        QTRY_VERIFY(phone.shared());
+        QVERIFY(phone.tailnetPort() > 0 && phone.tailnetPort() != phone.port());
+        auto tailnet = [&](const Net::Headers &headers) {
+            Net::Request r;
+            r.url = QUrl(QString("http://127.0.0.1:%1/cymtx/%2/").arg(phone.tailnetPort()).arg(phone.token()));
+            r.headers = headers;
+            r.timeoutMs = 5000;
+            return Net::fetchBlocking(r).status;
+        };
+        QCOMPARE(tailnet({}), 403);
+        QCOMPARE(tailnet({{"Tailscale-User-Login", ""}}), 403);
+        QCOMPARE(tailnet({{"Tailscale-User-Login", "someone@else.com"}}), 403);
+        QCOMPARE(tailnet({{"Tailscale-User-Login", "Me@Example.com"}}), 200);
+        QCOMPARE(get(phone.token() + "/").status, 200);  // this computer still needs no login
+        QCOMPARE(QJsonDocument::fromJson([&] {
+                     QFile f(config.filePath("phone.json"));
+                     return f.open(QIODevice::ReadOnly) ? f.readAll() : QByteArray();
+                 }()).object().value("tailnetPort").toInt(),
+                 int(phone.tailnetPort()));
+        phone.unshare();
+        QCOMPARE(phone.tailnetPort(), quint16(0));
         const Net::Reply status = get(phone.token() + "/api/status");
         QCOMPARE(status.status, 200);
         const QJsonObject s = QJsonDocument::fromJson(status.body).object().value("status").toObject();
