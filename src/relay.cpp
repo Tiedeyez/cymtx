@@ -299,13 +299,9 @@ void RelayServer::serve(QTcpSocket *socket) {
 
 void RelayServer::finishPlaylist(Relay *relay, RelaySession &session) {
     const QUrl base = session.reply->url();
-    RelayTarget child = session.target;
-    child.depth = session.target.depth + 1;
-    auto publish = [relay, child](const QUrl &url, bool icy) {
-        RelayTarget t = child;
-        t.url = url;
-        t.icy = icy;
-        return relay->publish(t);
+    const RelayTarget parent = session.target;
+    auto publish = [relay, parent](const QUrl &url, bool icy) {
+        return relay->publish(Relay::childTarget(parent, url, icy));
     };
     if (Relay::isHls(session.collected)) {
         // Every address in the playlist becomes a relay address, so the
@@ -325,6 +321,20 @@ void RelayServer::finishPlaylist(Relay *relay, RelaySession &session) {
     session.client->write("HTTP/1.1 302 Found\r\nLocation: " + location.toLatin1() +
                           "\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
     session.client->disconnectFromHost();
+}
+
+RelayTarget Relay::childTarget(const RelayTarget &parent, const QUrl &url, bool icy) {
+    RelayTarget t = parent;
+    t.url = url;
+    t.icy = icy;
+    t.depth = parent.depth + 1;
+    auto port = [](const QUrl &u) { return u.port(u.scheme().toLower() == QLatin1String("https") ? 443 : 80); };
+    const bool sameOrigin = url.scheme().compare(parent.url.scheme(), Qt::CaseInsensitive) == 0 &&
+                            url.host().compare(parent.url.host(), Qt::CaseInsensitive) == 0 &&
+                            port(url) == port(parent.url);
+    if (!sameOrigin)
+        t.headers.clear();
+    return t;
 }
 
 bool Relay::isHls(const QByteArray &body) { return body.trimmed().startsWith("#EXTM3U") && body.contains("#EXT-X-"); }

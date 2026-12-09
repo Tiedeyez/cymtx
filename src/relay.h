@@ -48,6 +48,10 @@ public:
                                  const std::function<QString(const QUrl &)> &publish);
     // The first stream a .pls or plain .m3u names.
     static QUrl firstEntry(const QByteArray &body, const QUrl &base);
+    // The target for an address a playlist names. The parent's headers
+    // (a server's sign-in token) only go along when the address is on the
+    // same scheme, host and port; a playlist can name any host.
+    static RelayTarget childTarget(const RelayTarget &parent, const QUrl &url, bool icy);
 
     // Splits ICY metadata out of a stream: feed() returns the audio bytes
     // and collects any StreamTitle seen. Exposed for tests.
