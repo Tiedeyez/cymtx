@@ -74,6 +74,12 @@ public:
     static QString trackId(const QString &path);
     // Whose tailnet login may use it (for tests: set it directly).
     void setOwner(const QString &login) { m_owner = login; }
+    // The tailscale program to run instead of the system one; empty runs
+    // none. For tests, so they never depend on this machine's tailnet.
+    void setTailscaleTool(const QString &path) {
+        m_tailscaleTool = path;
+        m_tailscaleSet = true;
+    }
 
 public slots:
     // tailscale serve --bg --set-path /cymtx http://127.0.0.1:<port>
@@ -99,6 +105,7 @@ private:
     QStringList pathsFor(const QJsonValue &ids);
     QVariantMap station(const QString &uuid) const;
     void readTailscale();
+    QString tailscaleTool() const;
     void listen(QTcpSocket *socket, const QString &nonce);
     void send(const QByteArray &mp3);
     void watch(QTcpSocket *socket, const QUrlQuery &query);
@@ -131,7 +138,7 @@ private:
     QElapsedTimer m_clock;
     QString m_file;
     QTcpServer m_server;
-    bool m_enabled = false, m_shared = false;
-    QString m_token, m_owner, m_host, m_error;
+    bool m_enabled = false, m_shared = false, m_tailscaleSet = false;
+    QString m_token, m_owner, m_host, m_error, m_tailscaleTool;
     quint16 m_savedPort = 0;
 };
