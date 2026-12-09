@@ -40,6 +40,8 @@ struct Source {
     QString file, track;
 };
 void setSources(QHash<QString, Source> sources);
+// The folder covers are cached in; the Library sets it to <cache>/covers.
+void setDirectory(const QString &directory);
 // Path of a cached JPEG of the album's cover at `size` px, made on demand;
 // empty when the album has no art.
 QString ensure(const QString &albumId, int size = 512);

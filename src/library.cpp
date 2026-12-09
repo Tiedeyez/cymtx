@@ -136,9 +136,14 @@ struct RemoteCover {
     QList<QPair<QByteArray, QByteArray>> headers;
 };
 QHash<QString, RemoteCover> remoteCovers;
+// Set by the Library to <its cache folder>/covers.
+QString coverDirectory;
 
 QString coverCacheDirectory() {
-    return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/cymtx/covers";
+    QMutexLocker lock(&coverLock);
+    return coverDirectory.isEmpty()
+               ? QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/cymtx/covers"
+               : coverDirectory;
 }
 
 // Album ids are hashes (optionally with a letter in front). Anything else,
@@ -161,6 +166,11 @@ namespace Covers {
 void setSources(QHash<QString, Source> sources) {
     QMutexLocker lock(&coverLock);
     coverSources = std::move(sources);
+}
+
+void setDirectory(const QString &directory) {
+    QMutexLocker lock(&coverLock);
+    coverDirectory = directory;
 }
 
 void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers) {
@@ -279,6 +289,7 @@ Library::Library(const QStringList &folders, const QString &cacheDirectory, cons
                               ? QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation) + "/cymtx"
                               : stateDirectory;
     m_cacheFile = cache + "/library.json";
+    Covers::setDirectory(cache + "/covers");
     m_statsFile = state + "/stats.json";
     m_progress.setInterval(250);
     connect(&m_progress, &QTimer::timeout, this, &Library::scanProgress);

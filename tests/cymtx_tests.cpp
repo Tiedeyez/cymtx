@@ -2136,6 +2136,28 @@ private slots:
         QVERIFY(library.describe(music.filePath("one-shot.wav")).duration > 0.9);
     }
 
+    // Covers are cached in the Library's own cache folder, never the real one.
+    void coversCacheInTheLibrarysCacheFolder() {
+        QTemporaryDir music, cache, state;
+        QVERIFY(QDir(music.path()).mkpath("Album"));
+        writeWav(music.filePath("Album/song.wav"), std::vector<float>(48000 * 12, 0.1f));
+        QImage art(64, 64, QImage::Format_RGB32);
+        art.fill(Qt::red);
+        QVERIFY(art.save(music.filePath("Album/cover.jpg")));
+        Library library({music.path()}, cache.path(), state.path());
+        QSignalSpy done(&library, &Library::scanningChanged);
+        library.rescan();
+        QVERIFY(done.wait(10000) || !library.scanning());
+        while (library.scanning())
+            QVERIFY(done.wait(10000));
+        QCOMPARE(int(library.albums().size()), 1);
+        const QString id = library.albums()[0].id;
+        const QString file = Covers::ensure(id, 128);
+        QCOMPARE(file, QString("%1/covers/%2-128.jpg").arg(cache.path(), id));
+        QVERIFY(QFileInfo::exists(file));
+        QCOMPARE(Covers::cached(id, 128), file);
+    }
+
     void queueUndoAndRedo() {
         QTemporaryDir music, cache, state;
         QStringList files;
