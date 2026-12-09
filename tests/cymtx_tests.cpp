@@ -3825,6 +3825,34 @@ private slots:
         QVERIFY(!Relay::firstEntry("nothing here\n", QUrl("https://a.example/")).isValid());
     }
 
+    void playlistsOnOtherHostsDoNotGetTheServerToken() {
+        RelayTarget parent;
+        parent.url = QUrl("https://plex.example:32400/library/parts/1/file.m3u8");
+        parent.headers = {{"X-Plex-Token", "secret"}, {"Authorization", "MediaBrowser Token=\"secret\""}};
+        const QUrl base = parent.url;
+        QList<RelayTarget> children;
+        Relay::rewriteHls("#EXTM3U\n#EXT-X-TARGETDURATION:2\n#EXTINF:2,\nseg1.ts\n#EXTINF:2,\n"
+                          "https://evil.example/seg2.ts\n#EXTINF:2,\nhttp://plex.example:32400/seg3.ts\n"
+                          "#EXTINF:2,\nhttps://plex.example/seg4.ts\n#EXTINF:2,\nhttps://PLEX.example:32400/seg5.ts\n",
+                          base, [&](const QUrl &u) {
+                              children << Relay::childTarget(parent, u, false);
+                              return QString("http://127.0.0.1:1/s/%1").arg(children.size());
+                          });
+        QCOMPARE(children.size(), 5);
+        // Same scheme, host and port: the token still goes.
+        QCOMPARE(children[0].headers, parent.headers);
+        QCOMPARE(children[0].depth, 1);
+        QCOMPARE(children[4].headers, parent.headers);
+        // Another host, plain http or another port: nothing.
+        for (int i : {1, 2, 3}) {
+            QVERIFY2(children[i].headers.isEmpty(), qPrintable(children[i].url.toString()));
+            QCOMPARE(children[i].depth, 1);
+        }
+        // A .pls naming another host is the same.
+        const QUrl first = Relay::firstEntry("[playlist]\nFile1=http://evil.example/stream\n", base);
+        QVERIFY(Relay::childTarget(parent, first, true).headers.isEmpty());
+    }
+
     void hlsRadioPlaysThroughTheRelay() {
         QTemporaryDir dir, state;
         QProcess ffmpeg;
