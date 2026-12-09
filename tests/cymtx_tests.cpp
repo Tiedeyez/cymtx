@@ -2338,15 +2338,21 @@ private slots:
 
     // AAA on every Omarchy theme: each text colour CymtX draws, on each
     // surface it draws it on, reads at 7:1 through CymtX's own Theme and
-    // Style, for the themes installed here, the user's own themes, and
-    // accents chosen to be awkward (mid greys and pure primaries, where
-    // neither black nor white reaches 7:1 on the fill). Set
+    // Style, for a checked-in snapshot of the themes Omarchy ships
+    // (tests/data/themes) and accents chosen to be awkward (mid greys and
+    // pure primaries, where neither black nor white reaches 7:1 on the
+    // fill). The snapshot keeps the result the same on every machine; set
+    // CYMTX_CONTRAST_INSTALLED=1 to also check the themes installed here
+    // and the user's own, e.g. before a release. Set
     // CYMTX_CONTRAST_REPORT=1 to print the worst pair per theme.
     void everyThemeReadsAt7To1() {
         QTemporaryDir synthetic;
+        QStringList roots{QFINDTESTDATA("data/themes")};
+        QVERIFY2(!roots.first().isEmpty(), "tests/data/themes is missing");
+        if (qEnvironmentVariableIntValue("CYMTX_CONTRAST_INSTALLED") == 1)
+            roots << "/usr/share/omarchy/themes" << QDir::homePath() + "/.config/omarchy/themes";
         QStringList dirs;
-        for (const QString &root : {QStringLiteral("/usr/share/omarchy/themes"),
-                                    QDir::homePath() + "/.config/omarchy/themes"})
+        for (const QString &root : std::as_const(roots))
             for (const QFileInfo &d : QDir(root).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name))
                 dirs << d.absoluteFilePath();
         for (const char *accent : {"#808080", "#777777", "#6e6e6e", "#ff0000", "#00ff00", "#0000ff", "#ffff00",
