@@ -2185,6 +2185,13 @@ private slots:
         QVERIFY(!status.value("status").toObject().contains("cover"));
         QVERIFY(Covers::cached(QString()).isEmpty());
         QVERIFY(Covers::cached("no-such-album-0000").isEmpty());
+        // A cover id never leaves the cover cache.
+        QVERIFY(Covers::ensure("../x").isEmpty());
+        QVERIFY(Covers::ensure("../../../../tmp/x").isEmpty());
+        QVERIFY(Covers::ensure("a/b").isEmpty());
+        QVERIFY(Covers::ensure("a\\b").isEmpty());
+        QVERIFY(Covers::cached("../x").isEmpty());
+        QVERIFY(Covers::load("../x", 256).isNull());
         QVERIFY(!remote.handle({{"cmd", "volume"}, {"args", QJsonArray{"150"}}}).value("ok").toBool());
         QVERIFY(remote.handle({{"cmd", "volume"}, {"args", QJsonArray{"40"}}}).value("ok").toBool());
         QCOMPARE(player.volume(), 0.4);
