@@ -96,7 +96,11 @@ PhoneRemote::PhoneRemote(Player *player, const QString &configDirectory, QObject
     load();
     connect(&m_server, &QTcpServer::newConnection, this, [this] {
         while (QTcpSocket *s = m_server.nextPendingConnection())
-            serve(s);
+            serve(s, false);
+    });
+    connect(&m_tailnet, &QTcpServer::newConnection, this, [this] {
+        while (QTcpSocket *s = m_tailnet.nextPendingConnection())
+            serve(s, true);
     });
     if (m_enabled) {
         m_enabled = false;
@@ -127,6 +131,7 @@ void PhoneRemote::setEnabled(bool on) {
         readTailscale();
     } else {
         m_server.close();
+        m_tailnet.close();
         for (QTcpSocket *s : QList<QTcpSocket *>(m_listeners))
             s->abort();
         for (const Watcher &w : QList<Watcher>(m_watchers))
@@ -139,6 +144,22 @@ void PhoneRemote::setEnabled(bool on) {
         m_audio->setPhoneAvailable(on);
     save();
     emit changed();
+    // Still shared from last time: tailscale serve must reach the tailnet
+    // listener on its old port. If that port is gone, or an older CymtX
+    // pointed serve at the local one, point it again.
+    if (on && m_shared) {
+        const quint16 before = m_savedTailnetPort;
+        if (!openTailnet() || m_tailnet.serverPort() != before)
+            share();
+    }
+}
+
+bool PhoneRemote::openTailnet() {
+    if (!m_tailnet.isListening() && !m_tailnet.listen(QHostAddress::LocalHost, m_savedTailnetPort) &&
+        !m_tailnet.listen(QHostAddress::LocalHost, 0))
+        return false;
+    m_savedTailnetPort = m_tailnet.serverPort();
+    return true;
 }
 
 QString PhoneRemote::splitPath(const QString &path, QString &rest) {
@@ -166,13 +187,13 @@ void PhoneRemote::answer(QTcpSocket *socket, int status, const QByteArray &type,
     socket->disconnectFromHost();
 }
 
-void PhoneRemote::serve(QTcpSocket *socket) {
+void PhoneRemote::serve(QTcpSocket *socket, bool tailnet) {
     connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
     QTimer::singleShot(10000, socket, [socket] {
         if (!socket->property("listening").toBool())
             socket->abort();
     });
-    connect(socket, &QTcpSocket::readyRead, this, [this, socket] {
+    connect(socket, &QTcpSocket::readyRead, this, [this, socket, tailnet] {
         if (socket->property("done").toBool())
             return;
         QByteArray buffer = socket->property("buffer").toByteArray() + socket->readAll();
@@ -209,10 +230,12 @@ void PhoneRemote::serve(QTcpSocket *socket) {
         const QString method = QString::fromLatin1(request.value(0));
         QString rest;
         const QString token = splitPath(QString::fromLatin1(request.value(1)), rest);
-        // Lock one: the token. Lock two: on the tailnet, it must be you.
+        // Lock one: the token. Lock two: on the tailnet, it must be you; the
+        // tailnet listener takes no login as not you.
         if (m_token.isEmpty() || !sameText(token, m_token))
             return answer(socket, 404, "text/plain", "not found\n");
-        if (!login.isEmpty() && (m_owner.isEmpty() || login.compare(m_owner, Qt::CaseInsensitive) != 0))
+        if ((tailnet || !login.isEmpty()) &&
+            (login.isEmpty() || m_owner.isEmpty() || login.compare(m_owner, Qt::CaseInsensitive) != 0))
             return answer(socket, 403, "text/plain", "not yours\n");
         if (method == "GET")
             for (const Asset &a : Assets)
@@ -799,6 +822,11 @@ void PhoneRemote::share() {
         emit changed();
         return;
     }
+    if (!openTailnet()) {
+        m_error = tr("CymtX couldn't open the phone remote: %1").arg(m_tailnet.errorString());
+        emit changed();
+        return;
+    }
     auto *serve = new QProcess(this);
     connect(serve, &QProcess::finished, this, [this, serve](int code) {
         serve->deleteLater();
@@ -809,8 +837,9 @@ void PhoneRemote::share() {
         readTailscale();
         emit changed();
     });
-    // Tailnet only, never Funnel; under /cymtx beside anything else served.
-    serve->start(tool, {"serve", "--bg", "--set-path", "/cymtx", QString("http://127.0.0.1:%1").arg(m_server.serverPort())});
+    // Tailnet only, never Funnel; under /cymtx beside anything else served,
+    // to the listener that requires the tailnet login.
+    serve->start(tool, {"serve", "--bg", "--set-path", "/cymtx", QString("http://127.0.0.1:%1").arg(m_tailnet.serverPort())});
 }
 
 void PhoneRemote::unshare() {
@@ -820,6 +849,7 @@ void PhoneRemote::unshare() {
     auto *off = new QProcess(this);
     connect(off, &QProcess::finished, off, &QObject::deleteLater);
     off->start(tool, {"serve", "--bg", "--set-path", "/cymtx", "off"});
+    m_tailnet.close();
     m_shared = false;
     save();
     emit changed();
@@ -861,7 +891,7 @@ void PhoneRemote::save() {
         return;
     out.setPermissions(QFile::ReadOwner | QFile::WriteOwner);  // the token opens the remote
     out.write(QJsonDocument(QJsonObject{{"enabled", m_enabled}, {"shared", m_shared}, {"token", m_token},
-                                        {"port", int(m_savedPort)}})
+                                        {"port", int(m_savedPort)}, {"tailnetPort", int(m_savedTailnetPort)}})
                   .toJson(QJsonDocument::Compact));
     out.commit();
 }
@@ -876,4 +906,6 @@ void PhoneRemote::load() {
     m_token = o.value("token").toString().left(64);
     const int port = o.value("port").toInt();
     m_savedPort = port > 1024 && port < 65536 ? quint16(port) : 0;
+    const int tailnetPort = o.value("tailnetPort").toInt();
+    m_savedTailnetPort = tailnetPort > 1024 && tailnetPort < 65536 ? quint16(tailnetPort) : 0;
 }
