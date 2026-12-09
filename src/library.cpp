@@ -141,6 +141,19 @@ QString coverCacheDirectory() {
     return QStandardPaths::writableLocation(QStandardPaths::GenericCacheLocation) + "/cymtx/covers";
 }
 
+// Album ids are hashes (optionally with a letter in front). Anything else,
+// such as "../" from the phone remote, never becomes part of a path.
+bool validCoverId(const QString &albumId) {
+    if (albumId.isEmpty() || albumId.size() > 64)
+        return false;
+    for (const QChar c : albumId) {
+        const char16_t u = c.unicode();
+        if (!((u >= 'a' && u <= 'z') || (u >= 'A' && u <= 'Z') || (u >= '0' && u <= '9') || u == '_' || u == '-'))
+            return false;
+    }
+    return true;
+}
+
 }
 
 namespace Covers {
@@ -159,6 +172,8 @@ void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray,
 }
 
 QImage load(const QString &albumId, int size) {
+    if (!validCoverId(albumId))
+        return {};
     Source source;
     RemoteCover remote;
     {
@@ -237,13 +252,15 @@ QImage load(const QString &albumId, int size) {
 }
 
 QString cached(const QString &albumId, int size) {
-    if (albumId.isEmpty())
+    if (!validCoverId(albumId))
         return {};
     const QString file = QString("%1/%2-%3.jpg").arg(coverCacheDirectory(), albumId).arg(size);
     return QFileInfo::exists(file) ? file : QString();
 }
 
 QString ensure(const QString &albumId, int size) {
+    if (!validCoverId(albumId))
+        return {};
     const QString cached = QString("%1/%2-%3.jpg").arg(coverCacheDirectory(), albumId).arg(size);
     if (QFileInfo::exists(cached))
         return cached;
