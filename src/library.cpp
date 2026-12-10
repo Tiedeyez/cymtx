@@ -134,6 +134,7 @@ QHash<QString, Covers::Source> coverSources;
 struct RemoteCover {
     QUrl url;
     QList<QPair<QByteArray, QByteArray>> headers;
+    bool publicOnly = false;
 };
 QHash<QString, RemoteCover> remoteCovers;
 // Set by the Library to <its cache folder>/covers.
@@ -173,12 +174,13 @@ void setDirectory(const QString &directory) {
     coverDirectory = directory;
 }
 
-void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers) {
+void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers,
+               bool publicOnly) {
     // A web address, or (for an app CymtX follows) a local picture file.
     if (id.isEmpty() || !(Net::allowedUrl(url) || url.isLocalFile()))
         return;
     QMutexLocker lock(&coverLock);
-    remoteCovers.insert(id, RemoteCover{url, headers});
+    remoteCovers.insert(id, RemoteCover{url, headers, publicOnly});
 }
 
 QImage load(const QString &albumId, int size) {
@@ -219,6 +221,7 @@ QImage load(const QString &albumId, int size) {
         request.headers = remote.headers;
         request.maxBytes = 8 << 20;
         request.timeoutMs = 12000;
+        request.publicOnly = remote.publicOnly;
         const Net::Reply reply = Net::fetchBlocking(request);
         if (reply.ok()) {
             QImageReader reader;

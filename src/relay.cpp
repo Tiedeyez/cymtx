@@ -185,6 +185,9 @@ void RelayServer::serve(QTcpSocket *socket) {
                 range = line.mid(colon + 1).trimmed();
         }
         const RelayTarget &target = session->target;
+        // A playlist's entries keep the flag, so they are checked here too.
+        if (target.publicOnly && !Net::publicHost(target.url))
+            return refuse(socket, 502);
         QNetworkRequest upstream(target.url);
         Net::Headers headers = target.headers;
         if (!range.isEmpty() && !target.icy)
@@ -192,8 +195,9 @@ void RelayServer::serve(QTcpSocket *socket) {
         if (target.icy)
             headers.append(qMakePair(QByteArray("Icy-MetaData"), QByteArray("1")));
         // Live radio sends nothing for a while only when it is broken.
-        Net::prepare(upstream, headers, 20000);
+        Net::prepare(upstream, headers, 20000, target.publicOnly);
         session->reply = m_network->get(upstream);
+        Net::checkRedirects(session->reply);
         session->reply->setReadBufferSize(ReplyBuffer);
         session->client = socket;
         Relay *relay = m_relay;

@@ -304,7 +304,7 @@ void Follow::read(const QVariantMap &props) {
             m_cover = "f" + QString::fromLatin1(QCryptographicHash::hash(art.toString().toUtf8(), QCryptographicHash::Sha1)
                                                     .toHex()
                                                     .left(24));
-            Covers::addRemote(m_cover, art, {});
+            Covers::addRemote(m_cover, art, {}, true);
         }
     }
     m_length = length > 0 ? length : m_length;

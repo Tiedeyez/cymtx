@@ -138,6 +138,7 @@ bool Sources::open(const QString &uri, StreamSpec &out, QString &error) {
         return false;
     target.key = uri;
     target.icy = isLive;
+    target.publicOnly = provider->publicOnly;
     const QString url = Relay::instance()->publish(target);
     if (url.isEmpty()) {
         error = tr("CymtX couldn't open its local relay for network audio.");
@@ -154,14 +155,16 @@ QString Sources::coverFor(const QString &uri, const QString &coverUrl) {
                                  QCryptographicHash::hash(coverUrl.toUtf8(), QCryptographicHash::Sha1).toHex().left(24));
     Net::Headers headers;
     QUrl fetch(coverUrl);
+    bool publicOnly = false;
     const auto provider = m_providers.constFind(scheme(uri));
     if (provider != m_providers.constEnd()) {
         if (provider->coverHeaders)
             headers = provider->coverHeaders(uri);
         if (provider->signCover)
             fetch = provider->signCover(fetch);
+        publicOnly = provider->publicOnly;
     }
-    Covers::addRemote(id, fetch, headers);
+    Covers::addRemote(id, fetch, headers, publicOnly);
     return id;
 }
 

@@ -23,6 +23,7 @@ struct RelayTarget {
     bool icy = false;  // ask for and strip ICY metadata (radio)
     QString key;       // the queue item the stream titles belong to
     int depth = 0;     // playlists followed to get here
+    bool publicOnly = false;  // from a listing or feed: see Net::Request
 };
 
 class Relay : public QObject {
