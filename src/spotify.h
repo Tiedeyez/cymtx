@@ -6,6 +6,7 @@
 #include <QProcess>
 #include <QTcpServer>
 #include <QTimer>
+#include <QUrl>
 #include <QVariantList>
 #include <functional>
 #include <memory>
@@ -74,6 +75,11 @@ public:
     static constexpr quint16 CallbackPort = 47853;
     static QString redirectUri() { return QStringLiteral("http://127.0.0.1:%1/callback").arg(CallbackPort); }
     static QString downloadUrl();  // Spotify's own CDN, for this machine
+    // The SHA-256 (hex) pinned for downloadUrl()'s archive; empty if none.
+    static QByteArray downloadSha256();
+    // The download came, after any redirects, over https from Spotify's
+    // Soloist host, and its SHA-256 is the pinned one (a 64-digit hex).
+    static bool trustedDownload(const QUrl &finalUrl, const QByteArray &body, const QByteArray &sha256);
     // PKCE (RFC 7636): base64url(sha256(verifier)), no padding.
     static QString challenge(const QString &verifier);
     // A track from the Web API as CymtX lists it ({uri,title,artist,
