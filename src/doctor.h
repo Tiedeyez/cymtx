@@ -56,6 +56,11 @@ struct Finding {
     QString why;           // where the proposal comes from: "tag", "filename", "title", "folder-songs", "folder-name", "library", "case"
 };
 
+// A finding with these fields set and every other field (others, sure, why)
+// at its default, whatever order the fields are declared in.
+Finding makeFinding(Kind kind, const QString &path, const QString &field = {}, const QString &before = {},
+                    const QString &after = {});
+
 QString kindName(Kind kind);
 
 // A site's name or address in a tag ("Goin' In [MixFiend.com]",

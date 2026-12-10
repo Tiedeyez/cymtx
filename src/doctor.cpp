@@ -25,6 +25,16 @@
 
 namespace Doctor {
 
+Finding makeFinding(Kind kind, const QString &path, const QString &field, const QString &before, const QString &after) {
+    Finding f;
+    f.kind = kind;
+    f.path = path;
+    f.field = field;
+    f.before = before;
+    f.after = after;
+    return f;
+}
+
 QString kindName(Kind kind) {
     switch (kind) {
     case Kind::Watermark: return "watermark";
@@ -485,7 +495,7 @@ std::vector<Finding> diagnose(const std::vector<File> &files, const QStringList 
         const Folder &d = folders[QFileInfo(f.path).absolutePath()];
         auto add = [&](Kind kind, const QString &fieldName, const QString &before, const QString &after, bool sure,
                        const char *why) {
-            Finding x{kind, f.path, {}, fieldName, before, after};
+            Finding x = makeFinding(kind, f.path, fieldName, before, after);
             x.sure = sure && !fieldName.isEmpty();
             x.why = QString::fromLatin1(why);
             out.push_back(x);
@@ -714,7 +724,7 @@ std::vector<Finding> diagnose(const std::vector<File> &files, const QStringList 
         }
         for (const File *f : it->files)
             if (!f->tags.albumArtist.isEmpty() && !hasWatermark(f->tags.albumArtist) && f->tags.albumArtist != common) {
-                Finding x{Kind::MixedAlbumArtist, f->path, {}, "albumartist", f->tags.albumArtist, common};
+                Finding x = makeFinding(Kind::MixedAlbumArtist, f->path, "albumartist", f->tags.albumArtist, common);
                 x.why = QStringLiteral("folder-songs");
                 out.push_back(x);
             }
@@ -741,8 +751,11 @@ std::vector<Finding> diagnose(const std::vector<File> &files, const QStringList 
                     others << group[j]->path;
                     used.insert(j);
                 }
-            if (!others.isEmpty())
-                out.push_back({Kind::Duplicate, group[i]->path, others, {}, {}, {}});
+            if (!others.isEmpty()) {
+                Finding x = makeFinding(Kind::Duplicate, group[i]->path);
+                x.others = others;
+                out.push_back(x);
+            }
         }
     }
 
@@ -1220,7 +1233,7 @@ int LibraryDoctor::applyAnswers(const QList<Answer> &answers) {
             emit message(tr("%1 already says that.").arg(name));
             continue;
         }
-        if (apply({Kind::Watermark, a.path, {}, a.field, field(now, a.field), value}))
+        if (apply(makeFinding(Kind::Watermark, a.path, a.field, field(now, a.field), value)))
             ++done;
     }
     finishBatch(done);
