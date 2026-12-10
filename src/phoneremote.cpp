@@ -234,7 +234,8 @@ void PhoneRemote::serve(QTcpSocket *socket, bool tailnet) {
             for (const Asset &a : Assets)
                 if (rest == QLatin1String(a.name)) {
                     QFile f(QString::fromLatin1(a.file));
-                    f.open(QIODevice::ReadOnly);
+                    if (!f.open(QIODevice::ReadOnly))
+                        return answer(socket, 500, "text/plain", "asset missing\n");
                     return answer(socket, 200, a.type, f.readAll());
                 }
         const QUrlQuery query(QUrl(QString::fromLatin1(request.value(1))).query());
