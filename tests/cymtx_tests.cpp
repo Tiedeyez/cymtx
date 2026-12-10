@@ -3881,6 +3881,50 @@ private slots:
         QVERIFY(Relay::childTarget(parent, first, true).headers.isEmpty());
     }
 
+    void redirectsToOtherHostsDoNotGetTheServerToken() {
+        TestHttpServer server, elsewhere;
+        server.body = "from the server";
+        elsewhere.body = "from elsewhere";
+        // Another port is another origin, as another host would be.
+        server.redirects.insert("/song", elsewhere.url("/song"));
+        server.redirects.insert("/moved", server.url("/song2"));
+
+        // A song through the relay, signed in to Plex.
+        RelayTarget t;
+        t.url = QUrl(server.url("/song"));
+        t.headers = {{"X-Plex-Token", "secret"}};
+        Net::Request viaRelay;
+        viaRelay.url = QUrl(Relay::instance()->publish(t));
+        QVERIFY(viaRelay.url.isValid());
+        QVERIFY(Net::fetchBlocking(viaRelay).status != 200);
+        // A cover fetched directly, signed in to Jellyfin.
+        Net::Request cover;
+        cover.url = QUrl(server.url("/song"));
+        cover.headers = {{"Authorization", "MediaBrowser Token=\"secret\""}};
+        QVERIFY(Net::fetchBlocking(cover).status != 200);
+        {
+            std::lock_guard g(server.lock);
+            QCOMPARE(server.paths.count("/song"), 2);
+        }
+        {
+            std::lock_guard g(elsewhere.lock);
+            QVERIFY2(elsewhere.paths.isEmpty(), qPrintable(elsewhere.paths.join(' ')));
+        }
+
+        // Within the same server a signed-in redirect is still followed.
+        Net::Request same = cover;
+        same.url = QUrl(server.url("/moved"));
+        const Net::Reply moved = Net::fetchBlocking(same);
+        QCOMPARE(moved.status, 200);
+        QCOMPARE(moved.body, QByteArray("from the server"));
+        // Without sign-in headers, redirects may still change host (podcast trackers).
+        Net::Request plain;
+        plain.url = QUrl(server.url("/song"));
+        const Net::Reply hopped = Net::fetchBlocking(plain);
+        QCOMPARE(hopped.status, 200);
+        QCOMPARE(hopped.body, QByteArray("from elsewhere"));
+    }
+
     void hlsRadioPlaysThroughTheRelay() {
         QTemporaryDir dir, state;
         QProcess ffmpeg;

@@ -37,7 +37,18 @@ bool cleanHeader(const QByteArray &name, const QByteArray &value) {
 }
 
 void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs) {
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::NoLessSafeRedirectPolicy);
+    // Qt copies the headers onto every redirect, so a request that signs in
+    // to a server may only be redirected within that server's origin.
+    // Anything else (podcast trackers) may still hop between hosts.
+    bool signedIn = false;
+    for (const auto &header : headers) {
+        const QByteArray lower = header.first.toLower();
+        if (lower == "authorization" || lower == "x-plex-token" || lower == "x-emby-token")
+            signedIn = true;
+    }
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         signedIn ? QNetworkRequest::SameOriginRedirectPolicy
+                                  : QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(5);
     request.setTransferTimeout(timeoutMs);
     request.setHeader(QNetworkRequest::UserAgentHeader, userAgent());
