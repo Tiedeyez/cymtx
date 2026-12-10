@@ -3,6 +3,27 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
+## 1.3.2 (2026-12-10)
+
+Another security release found with [Tend](https://github.com/Tiedeyez/tend):
+each fix was built on its own branch and merged after review and the full
+test suite.
+
+- **Radio and podcasts stay off your home network.** An address that comes
+  from a public station listing or a podcast feed, and every redirect it
+  takes, can no longer point CymtX at this computer, your router or other
+  private addresses.
+- **Your Plex or Jellyfin sign-in stays with your server, even on a
+  redirect.** A request that carries your sign-in now follows a redirect
+  only to the same server.
+- **Spotify's Soloist comes only from Spotify.** CymtX unpacks the Soloist
+  download only if it came over https from Spotify's own download host,
+  after every redirect, and records the SHA-256 of what it installed.
+  Spotify replaces the download in place and publishes no checksums, so
+  CymtX checks where it came from, not a fixed hash.
+- The phone remote reports a missing page file instead of sending an empty
+  page, and two build warnings are gone.
+
 ## 1.3.1 (2026-12-09)
 
 A security and reliability release. Every fix here was found by an agent
