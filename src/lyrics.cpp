@@ -401,7 +401,7 @@ int pickSearchResult(const QList<QJsonObject> &results, const LyricsQuery &query
 
 namespace {
 
-const char *UserAgent = "CymtX/1.3.0 (Omarchy music player)";
+const char *UserAgent = "CymtX/1.3.1 (Omarchy music player)";
 constexpr qint64 MissRecheckSeconds = 7 * 24 * 3600;
 
 QString kindName(int kind) {

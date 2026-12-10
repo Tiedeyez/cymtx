@@ -3,7 +3,22 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
-## Unreleased
+## 1.3.1 (2026-12-09)
+
+A security and reliability release. Every fix here was found by an agent
+looking at the code with [Tend](https://github.com/Tiedeyez/tend), built on
+its own branch, and merged only after review and the full test suite.
+
+- **The phone remote keeps strangers' devices out.** When the remote is shared
+  on your tailnet, a request now has to carry your Tailscale login. Before,
+  a request with no login at all (as tailscale sends for tagged devices,
+  such as servers) got in with the link alone.
+- **Cover art stays inside its folder.** The phone remote's cover address
+  only accepts real album ids, so a crafted address can't read files outside
+  the cover cache.
+- **Your Plex or Jellyfin sign-in stays with your server.** When a server's
+  stream is a playlist that names another host, CymtX no longer sends your
+  server's token to that host.
 
 - **Sound on the phone after headphones change.** When iOS stops the sound
   by itself (Bluetooth headphones connected or taken off, a call, a reloaded
