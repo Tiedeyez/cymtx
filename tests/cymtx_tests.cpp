@@ -4937,6 +4937,12 @@ private slots:
         QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "someone@else.com"}}).status, 403);
         QCOMPARE(get(phone.token() + "/", {{"Tailscale-User-Login", "me@example.com"}}).status, 200);
         QCOMPARE(get("cymtx/" + phone.token() + "/app.js").status, 200);
+        // An asset that won't open is an error, never an empty page.
+        Q_CLEANUP_RESOURCE(phone);
+        const Net::Reply missing = get(phone.token() + "/app.js");
+        Q_INIT_RESOURCE(phone);
+        QCOMPARE(missing.status, 500);
+        QCOMPARE(get(phone.token() + "/app.js").status, 200);
         // Shared, tailscale serve gets its own listener, where no login
         // (a tagged device, say) is not you either.
         QCOMPARE(phone.tailnetPort(), quint16(0));
