@@ -54,18 +54,19 @@ QString firstImage(const QJsonObject &o) {
     return o.value("images").toArray().first().toObject().value("url").toString();
 }
 
-// The Soloist archives Spotify publishes, and the SHA-256 of the build CymtX
-// was checked against. Soloist is a program CymtX runs as you, holding your
-// key, so nothing else is unpacked: a new Soloist means new hashes here. An
-// empty hash means no build is trusted yet, and the download is refused.
+// The Soloist archives Spotify publishes. Spotify replaces each archive in
+// place at the same address and publishes no checksums, so a hash pinned
+// here would refuse every new Soloist. What is checked instead: the archive
+// came over https from Spotify's own host, after every redirect, so TLS
+// vouches that Spotify served it. Its SHA-256 is kept next to the program.
 const char *SoloistHost = "soloist-builds.spotifycdn.com";
 struct SoloistBuild {
-    const char *arch, *archive, *sha256;
+    const char *arch, *archive;
 };
 constexpr SoloistBuild SoloistBuilds[] = {
-    {"x86_64", "soloist_release_x86_64.tar.gz", ""},
-    {"arm64", "soloist_release_arm64.tar.gz", ""},
-    {"arm", "soloist_release_arm32.tar.gz", ""},
+    {"x86_64", "soloist_release_x86_64.tar.gz"},
+    {"arm64", "soloist_release_arm64.tar.gz"},
+    {"arm", "soloist_release_arm32.tar.gz"},
 };
 
 const SoloistBuild *soloistBuild() {
@@ -174,15 +175,9 @@ QString Spotify::downloadUrl() {
     return b ? "https://" + QString::fromLatin1(SoloistHost) + "/" + QString::fromLatin1(b->archive) : QString();
 }
 
-QByteArray Spotify::downloadSha256() {
-    const SoloistBuild *b = soloistBuild();
-    return b ? QByteArray(b->sha256) : QByteArray();
-}
-
-bool Spotify::trustedDownload(const QUrl &finalUrl, const QByteArray &body, const QByteArray &sha256) {
-    if (finalUrl.scheme() != "https" || finalUrl.host() != QLatin1String(SoloistHost) || sha256.size() != 64)
-        return false;
-    return QCryptographicHash::hash(body, QCryptographicHash::Sha256).toHex() == sha256.toLower();
+bool Spotify::trustedDownload(const QUrl &finalUrl) {
+    return finalUrl.scheme() == "https" && finalUrl.host() == QLatin1String(SoloistHost)
+           && finalUrl.port(443) == 443 && finalUrl.userInfo().isEmpty();
 }
 
 QString Spotify::challenge(const QString &verifier) {
@@ -346,10 +341,9 @@ void Spotify::install() {
             fail(tr("The download from Spotify failed: %1").arg(reply.error));
             return;
         }
-        // Checked before anything is written: only the build CymtX knows,
-        // from Spotify's own host.
-        if (!trustedDownload(reply.finalUrl, reply.body, downloadSha256())) {
-            fail(tr("The Soloist download isn't the build CymtX knows, so CymtX won't install it."));
+        // Checked before anything is written: only from Spotify's own host.
+        if (!trustedDownload(reply.finalUrl)) {
+            fail(tr("The Soloist download didn't come from Spotify's own server, so CymtX won't install it."));
             return;
         }
         QDir().mkpath(m_dir);
@@ -362,6 +356,10 @@ void Spotify::install() {
             return;
         }
         f.close();
+        // A record of exactly which build was installed, for anyone checking.
+        QFile sum(m_dir + "/bin/soloist.tar.gz.sha256");
+        if (sum.open(QIODevice::WriteOnly))
+            sum.write(QCryptographicHash::hash(reply.body, QCryptographicHash::Sha256).toHex() + "  " + reply.finalUrl.toString().toUtf8() + "\n");
         auto *tar = new QProcess(this);
         connect(tar, &QProcess::finished, this, [this, tar, archive](int code) {
             tar->deleteLater();

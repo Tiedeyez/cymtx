@@ -690,7 +690,7 @@
   "The download from Spotify failed: %1": "La descarga de Spotify falló: %1",
   "CymtX couldn't save the download.": "CymtX no pudo guardar la descarga.",
   "The Soloist download didn't unpack.": "La descarga de Soloist no se pudo descomprimir.",
-  "The Soloist download isn't the build CymtX knows, so CymtX won't install it.": "La descarga de Soloist no es la versión que CymtX conoce, así que CymtX no la instala.",
+  "The Soloist download didn't come from Spotify's own server, so CymtX won't install it.": "La descarga de Soloist no vino del propio servidor de Spotify, así que CymtX no la instalará.",
   "Soloist is ready. Next: pair it with your Spotify account.": "Soloist está listo. Ahora: emparéjalo con tu cuenta de Spotify.",
   "Paired. Next: sign in to browse your music.": "Emparejado. Ahora: inicia sesión para explorar tu música.",
   "This Soloist build has expired (Spotify's builds last 90 days). Download it again.": "Esta versión de Soloist caducó (las de Spotify duran 90 días). Descárgala de nuevo.",

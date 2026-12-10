@@ -4737,17 +4737,18 @@ private slots:
         QVERIFY(Spotify::parseTrack(QJsonObject{{"uri", "spotify:episode:x"}}).isEmpty());
         QVERIFY(Spotify::parseTrack(QJsonObject{{"uri", "spotify:track:../../x"}}).isEmpty());
         QVERIFY(Spotify::downloadUrl().startsWith("https://soloist-builds.spotifycdn.com/"));
-        // Soloist runs as you with your key: only the pinned build, only
-        // from Spotify's host, is unpacked. SHA-256("abc") from FIPS 180-2.
+        // Soloist runs as you with your key: only an https download from
+        // Spotify's own host (after redirects, default port) is unpacked.
         const QUrl cdn("https://soloist-builds.spotifycdn.com/soloist_release_x86_64.tar.gz");
-        const QByteArray abc = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
-        QVERIFY(Spotify::trustedDownload(cdn, "abc", abc));
-        QVERIFY(Spotify::trustedDownload(cdn, "abc", abc.toUpper()));
-        QVERIFY(!Spotify::trustedDownload(cdn, "abd", abc));  // changed on the way
-        QVERIFY(!Spotify::trustedDownload(cdn, "abc", {}));   // nothing pinned, nothing trusted
-        QVERIFY(!Spotify::trustedDownload(QUrl("https://attacker.example/soloist_release_x86_64.tar.gz"), "abc", abc));
-        QVERIFY(!Spotify::trustedDownload(QUrl("https://soloist-builds.spotifycdn.com.attacker.example/x"), "abc", abc));
-        QVERIFY(!Spotify::trustedDownload(QUrl("http://soloist-builds.spotifycdn.com/x"), "abc", abc));
+        QVERIFY(Spotify::trustedDownload(cdn));
+        QVERIFY(Spotify::trustedDownload(QUrl("https://soloist-builds.spotifycdn.com:443/soloist_release_arm64.tar.gz")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("https://attacker.example/soloist_release_x86_64.tar.gz")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("https://soloist-builds.spotifycdn.com.attacker.example/x")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("https://evil.soloist-builds.spotifycdn.com/x")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("http://soloist-builds.spotifycdn.com/x")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("https://soloist-builds.spotifycdn.com:8443/x")));
+        QVERIFY(!Spotify::trustedDownload(QUrl("https://u:p@soloist-builds.spotifycdn.com/x")));
+        QVERIFY(!Spotify::trustedDownload(QUrl()));
         QCOMPARE(Spotify::redirectUri(), QString("http://127.0.0.1:47853/callback"));
         QTemporaryDir data;
         QString host;
