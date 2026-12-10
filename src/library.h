@@ -51,7 +51,9 @@ QString cached(const QString &albumId, int size = 512);
 QImage load(const QString &albumId, int size);
 // A cover on the web (radio logos, server and podcast art), fetched with
 // net.h's limits the first time it is shown and cached like the others.
-void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers);
+// publicOnly: the address came from a listing (Net::Request::publicOnly).
+void addRemote(const QString &id, const QUrl &url, const QList<QPair<QByteArray, QByteArray>> &headers,
+               bool publicOnly = false);
 }
 
 // Every track under the music folders. Scanning runs on a worker thread and

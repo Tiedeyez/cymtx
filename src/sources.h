@@ -46,6 +46,10 @@ public:
         // take them in the query (Subsonic). Only the unsigned address is
         // ever saved; the signed one lives in memory for the fetch.
         std::function<QUrl(const QUrl &cover)> signCover;
+        // Its addresses come from a public listing or feed (radio, podcasts),
+        // not a server the user typed in: audio and covers must be on a
+        // Net::publicHost().
+        bool publicOnly = false;
     };
     void setProvider(const QString &scheme, Provider provider);
 

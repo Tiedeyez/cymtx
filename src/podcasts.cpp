@@ -57,7 +57,8 @@ Podcasts::Podcasts(Sources *sources, Player *player, const QString &stateDirecto
                                           return true;
                                       },
                                       {},
-                                      {}});
+                                      {},
+                                      true});
         for (const Show &s : m_shows)
             for (const Episode &e : s.episodes)
                 if (!m_sources->known(e.key))
@@ -332,6 +333,7 @@ void Podcasts::fetchFeed(const QString &feed, std::function<void(bool)> done) {
     r.url = QUrl(feed);
     r.maxBytes = MaxFeed;
     r.timeoutMs = 25000;
+    r.publicOnly = true;
     setBusy(1);
     Net::fetch(r, this, [this, feed, done](const Net::Reply &reply) {
         setBusy(-1);

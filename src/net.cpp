@@ -2,12 +2,15 @@
 
 #include <QCoreApplication>
 #include <QEventLoop>
+#include <QHostAddress>
 #include <QNetworkAccessManager>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QPointer>
 #include <QRegularExpression>
 #include <QTimer>
+#include <atomic>
+#include <memory>
 
 namespace Net {
 
@@ -24,6 +27,45 @@ bool allowedUrl(const QUrl &url) {
            !url.host().isEmpty() && url.userInfo().isEmpty();
 }
 
+namespace {
+std::atomic<bool> localAllowed{false};
+}
+
+void allowLocalSources(bool allowed) { localAllowed = allowed; }
+
+bool publicHost(const QUrl &url) {
+    if (localAllowed)
+        return true;
+    QString host = url.host().toLower();
+    while (host.endsWith('.'))
+        host.chop(1);
+    if (host.isEmpty() || host == QLatin1String("localhost") || host.endsWith(QLatin1String(".localhost")) ||
+        host.endsWith(QLatin1String(".local")))
+        return false;
+    QHostAddress address;
+    if (!address.setAddress(host)) {
+        // A name. One ending in a number is an address written another way
+        // (2130706433, 0x7f.1), which the resolver reads as one.
+        static const QRegularExpression numeric(QStringLiteral("^(0x[0-9a-f]*|[0-9]+)$"));
+        return !numeric.match(host.section('.', -1)).hasMatch();
+    }
+    bool v4 = false;
+    const quint32 ip4 = address.toIPv4Address(&v4);  // ::ffff:127.0.0.1 too
+    if (v4)
+        address = QHostAddress(ip4);
+    static const QList<QPair<QHostAddress, int>> blocked = [] {
+        QList<QPair<QHostAddress, int>> nets;
+        for (const char *net : {"0.0.0.0/8", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16",
+                                "172.16.0.0/12", "192.168.0.0/16", "::/128", "::1/128", "fc00::/7", "fe80::/10"})
+            nets << QHostAddress::parseSubnet(QString::fromLatin1(net));
+        return nets;
+    }();
+    for (const auto &net : blocked)
+        if (address.isInSubnet(net))
+            return false;
+    return true;
+}
+
 bool cleanHeader(const QByteArray &name, const QByteArray &value) {
     if (name.isEmpty() || name.size() > 128 || value.size() > 8192)
         return false;
@@ -36,10 +78,11 @@ bool cleanHeader(const QByteArray &name, const QByteArray &value) {
     return true;
 }
 
-void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs) {
+void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs, bool publicOnly) {
     // Qt copies the headers onto every redirect, so a request that signs in
     // to a server may only be redirected within that server's origin.
-    // Anything else (podcast trackers) may still hop between hosts.
+    // Anything else (podcast trackers) may still hop between hosts; for an
+    // address from a listing, each hop is checked by checkRedirects().
     bool signedIn = false;
     for (const auto &header : headers) {
         const QByteArray lower = header.first.toLower();
@@ -47,14 +90,34 @@ void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs) {
             signedIn = true;
     }
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         signedIn ? QNetworkRequest::SameOriginRedirectPolicy
-                                  : QNetworkRequest::NoLessSafeRedirectPolicy);
+                         signedIn     ? QNetworkRequest::SameOriginRedirectPolicy
+                         : publicOnly ? QNetworkRequest::UserVerifiedRedirectPolicy
+                                      : QNetworkRequest::NoLessSafeRedirectPolicy);
     request.setMaximumRedirectsAllowed(5);
     request.setTransferTimeout(timeoutMs);
     request.setHeader(QNetworkRequest::UserAgentHeader, userAgent());
     for (const auto &[name, value] : headers)
         if (cleanHeader(name, value))
             request.setRawHeader(name, value);
+}
+
+void checkRedirects(QNetworkReply *reply) {
+    if (reply->request().attribute(QNetworkRequest::RedirectPolicyAttribute).toInt() !=
+        QNetworkRequest::UserVerifiedRedirectPolicy)
+        return;
+    // A public address may still redirect to http://192.168.1.1/: every hop
+    // gets the same check, and never goes from https down to http.
+    auto from = std::make_shared<QUrl>(reply->request().url());
+    QObject::connect(reply, &QNetworkReply::redirected, reply, [reply, from](const QUrl &to) {
+        const bool downgrade = from->scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) == 0 &&
+                               to.scheme().compare(QLatin1String("https"), Qt::CaseInsensitive) != 0;
+        if (downgrade || !allowedUrl(to) || !publicHost(to)) {
+            reply->abort();
+            return;
+        }
+        *from = to;
+        emit reply->redirectAllowed();
+    });
 }
 
 QNetworkAccessManager *manager() {
@@ -70,12 +133,13 @@ namespace {
 
 QNetworkReply *start(QNetworkAccessManager *network, const Request &r) {
     QNetworkRequest request(r.url);
-    prepare(request, r.headers, r.timeoutMs);
+    prepare(request, r.headers, r.timeoutMs, r.publicOnly);
     if (!r.contentType.isEmpty())
         request.setHeader(QNetworkRequest::ContentTypeHeader, r.contentType);
     QNetworkReply *reply = r.method == "GET" ? network->get(request)
                            : r.method == "POST" ? network->post(request, r.body)
                                                 : network->sendCustomRequest(request, r.method, r.body);
+    checkRedirects(reply);
     const qint64 cap = r.maxBytes;
     QObject::connect(reply, &QNetworkReply::downloadProgress, reply, [reply, cap](qint64 received, qint64 total) {
         if (received > cap || total > cap) {
@@ -135,10 +199,14 @@ Reply refused() {
     return out;
 }
 
+bool refuses(const Request &request) {
+    return !allowedUrl(request.url) || (request.publicOnly && !publicHost(request.url));
+}
+
 } // namespace
 
 void fetch(const Request &request, QObject *context, std::function<void(const Reply &)> done) {
-    if (!allowedUrl(request.url)) {
+    if (refuses(request)) {
         QPointer<QObject> guard(context);
         QTimer::singleShot(0, context, [guard, done] {
             if (guard)
@@ -158,7 +226,7 @@ void fetch(const Request &request, QObject *context, std::function<void(const Re
 }
 
 Reply fetchBlocking(const Request &request) {
-    if (!allowedUrl(request.url))
+    if (refuses(request))
         return refused();
     QNetworkAccessManager network;
     QEventLoop loop;

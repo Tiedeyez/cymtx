@@ -9,6 +9,7 @@
 #include <functional>
 
 class QNetworkAccessManager;
+class QNetworkReply;
 class QNetworkRequest;
 
 // Every web request CymtX makes goes through here, so each one has the same
@@ -26,6 +27,10 @@ struct Request {
     QByteArray contentType;
     qint64 maxBytes = 4 << 20;
     int timeoutMs = 15000;
+    // The address came from a public listing or feed (radio, podcasts, an
+    // app's cover art), not from the user: it and every redirect must be a
+    // publicHost().
+    bool publicOnly = false;
 };
 
 struct Reply {
@@ -43,11 +48,20 @@ QByteArray userAgent();
 // http(s) with a host, and no user:password@ in it.
 bool allowedUrl(const QUrl &url);
 
+// Not this computer or the home network: false for localhost, *.local and
+// loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local,
+// CGNAT/Tailscale (100.64/10) and unspecified addresses.
+bool publicHost(const QUrl &url);
+// The tests' servers all listen on 127.0.0.1; they turn the check off.
+void allowLocalSources(bool allowed);
+
 // A header value can't carry a line break into the request.
 bool cleanHeader(const QByteArray &name, const QByteArray &value);
 
 // Applies the limits above to a request built elsewhere (the relay uses it).
-void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs);
+// A publicOnly request's redirects wait for checkRedirects() on its reply.
+void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs, bool publicOnly = false);
+void checkRedirects(QNetworkReply *reply);
 
 // GUI thread: one shared manager.
 QNetworkAccessManager *manager();

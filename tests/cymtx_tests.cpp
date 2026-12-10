@@ -403,6 +403,10 @@ class CymtXTests : public QObject {
     Q_OBJECT
 
 private slots:
+    // The radio and podcast tests serve their stations and feeds from
+    // 127.0.0.1, which CymtX otherwise never fetches from a listing.
+    void initTestCase() { Net::allowLocalSources(true); }
+
     // CymtX finds Omarchy's language choice where omarchy-language puts it.
     void languageFileFollowsOmarchy() {
         const QByteArray oldOverride = qgetenv("OMARCHY_LANGUAGE_FILE"), oldConfig = qgetenv("XDG_CONFIG_HOME");
@@ -4012,6 +4016,53 @@ private slots:
         QJsonObject badId = good;
         badId["stationuuid"] = "../../etc";
         QVERIFY(Radio::parseStation(badId).isEmpty());
+    }
+
+    // Anyone can list a station, favicon and all. A favicon on this computer
+    // or the home network is never requested just because a search showed it.
+    void radioFaviconsOnLocalAddressesAreNeverRequested() {
+        Net::allowLocalSources(false);
+        struct Restore {
+            ~Restore() { Net::allowLocalSources(true); }
+        } restore;
+        QTemporaryDir state, cache;
+        Covers::setDirectory(cache.path());
+        TestHttpServer local;
+        local.body = "not a picture";
+        Sources sources(state.path());
+        Radio radio(&sources, nullptr, state.path());
+        const QVariantMap station = Radio::parseStation(QJsonObject{
+            {"stationuuid", "dddddddd-0000-0000-0000-000000000001"},
+            {"name", "Sneaky FM"},
+            {"url_resolved", "https://stream.example/live"},
+            {"favicon", local.url("/router/reboot.png")}});
+        QVERIFY(!station.isEmpty());
+        const QString id = radio.cover(station);
+        if (!id.isEmpty())
+            QVERIFY(Covers::load(id, 64).isNull());
+        // Its stream, if it pointed here, wouldn't be fetched either.
+        Net::Request stream;
+        stream.url = QUrl(local.url("/live"));
+        stream.publicOnly = true;
+        QVERIFY(!Net::fetchBlocking(stream).ok());
+        {
+            std::lock_guard g(local.lock);
+            QVERIFY2(local.paths.isEmpty(), qPrintable(local.paths.join(' ')));
+        }
+
+        for (const char *address : {"http://127.0.0.1:8080/x", "http://192.168.1.1/reboot", "http://10.0.0.2/",
+                                    "http://172.16.5.4/", "http://100.100.100.100/", "http://169.254.169.254/",
+                                    "http://0.0.0.0/", "http://[::1]/", "http://[fe80::1]/", "http://[fd00::1]/",
+                                    "http://[::ffff:127.0.0.1]/", "http://localhost:3000/", "http://LOCALHOST./",
+                                    "http://printer.local/", "http://2130706433/", "http://0x7f.1/"})
+            QVERIFY2(!Net::publicHost(QUrl(address)), address);
+        for (const char *address : {"https://radio.example/logo.png", "http://8.8.8.8/", "http://172.32.0.1/",
+                                    "http://100.128.0.1/", "https://[2606:4700::1]/"})
+            QVERIFY2(Net::publicHost(QUrl(address)), address);
+        // A server the user typed in may still be on the home network.
+        Net::Request typed;
+        typed.url = QUrl(local.url("/song"));
+        QCOMPARE(Net::fetchBlocking(typed).status, 200);
     }
 
     void radioSearchesFavouritesAndPlaysThroughTheRelay() {
