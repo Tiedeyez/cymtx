@@ -221,7 +221,9 @@ https://plex.tv/api/v2/pins`, your browser opens plex.tv, and CymtX asks
 plex.tv for the token every two seconds for up to five minutes.
 
 **Spotify** (the Spotify page, `cymtx spotify`): the download of Soloist
-from `https://soloist-builds.spotifycdn.com/` when you press Download;
+from `https://soloist-builds.spotifycdn.com/` when you press Download
+(unpacked only if it came from that host and its SHA-256 is the one CymtX
+pins for the build);
 sign-in through `accounts.spotify.com` in your browser, which sends you back
 to `http://127.0.0.1:47853/callback`, where CymtX listens only during
 sign-in; the Web API at `api.spotify.com` for your playlists, saved albums,
