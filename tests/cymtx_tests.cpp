@@ -1193,6 +1193,23 @@ private slots:
         QVERIFY(!Doctor::hasWatermark("Dr. Dre"));
     }
 
+    void doctorMakesFindingsByName() {
+        using namespace Doctor;
+        const Finding f = makeFinding(Kind::MixedAlbumArtist, "/m/a.mp3", "albumartist", "Wayne", "Lil Wayne");
+        QVERIFY(f.kind == Kind::MixedAlbumArtist);
+        QCOMPARE(f.path, QString("/m/a.mp3"));
+        QCOMPARE(f.field, QString("albumartist"));
+        QCOMPARE(f.before, QString("Wayne"));
+        QCOMPARE(f.after, QString("Lil Wayne"));
+        QVERIFY(f.others.isEmpty());
+        QVERIFY(!f.sure);
+        QVERIFY(f.why.isEmpty());
+        // A duplicate names only its file; nothing in it is fixable.
+        const Finding d = makeFinding(Kind::Duplicate, "/m/b.mp3");
+        QCOMPARE(d.path, QString("/m/b.mp3"));
+        QVERIFY(d.field.isEmpty() && d.before.isEmpty() && d.after.isEmpty());
+    }
+
     void doctorProposesOneFixPerField() {
         using namespace Doctor;
         std::vector<File> files;
