@@ -4897,6 +4897,28 @@ private slots:
         QVERIFY(!QFile::exists(dir.filePath("data/stored-key")));
     }
 
+    // Every helper in phoneremote.cpp's anonymous namespace is called: a
+    // dead one only adds an unused-function warning to every build.
+    void phoneRemoteHelpersAreAllUsed() {
+        QFile f(QFINDTESTDATA("../src/phoneremote.cpp"));
+        QVERIFY(f.open(QIODevice::ReadOnly));
+        const QString text = QString::fromUtf8(f.readAll());
+        const qsizetype begin = text.indexOf("\nnamespace {\n");
+        const qsizetype end = text.indexOf("\n} // namespace\n", begin);
+        QVERIFY(begin >= 0 && end > begin);
+        const QRegularExpression definition("^[A-Za-z_][\\w:<>]*\\s+\\*?(\\w+)\\([^;]*\\)\\s*\\{$",
+                                            QRegularExpression::MultilineOption);
+        int checked = 0;
+        auto it = definition.globalMatch(text.mid(begin, end - begin));
+        while (it.hasNext()) {
+            const QString name = it.next().captured(1);
+            ++checked;
+            const QRegularExpression call("\\b" + name + "\\(");
+            QVERIFY2(text.indexOf(call, text.indexOf(call) + 1) >= 0, qPrintable(name + " is defined but never called"));
+        }
+        QVERIFY(checked >= 2);
+    }
+
     void phoneRemoteNeedsTheTokenAndTheOwner() {
         QString rest;
         QCOMPARE(PhoneRemote::splitPath("/abc/api/status", rest), QString("abc"));

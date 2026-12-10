@@ -55,13 +55,6 @@ const char *StatusKeys[] = {"playing", "title",  "artist", "album",  "position",
                             "queue",   "blend",  "drift",  "shuffle", "repeat",  "normalize", "mono",  "speed",
                             "live",    "sleep",  "following", "problem", "library"};
 
-QJsonArray capped(const QVariantList &list, int cap) {
-    QJsonArray out;
-    for (int i = 0; i < list.size() && i < cap; ++i)
-        out.append(QJsonValue::fromVariant(list[i]));
-    return out;
-}
-
 QString randomToken() {
     QByteArray b(24, Qt::Uninitialized);
     for (char &c : b)
