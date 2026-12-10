@@ -22,7 +22,7 @@ makedepends=('git' 'gcc' 'make' 'qt6-shadertools')
 # Pinned to the release tag. After tagging, the tag's commit goes in
 # _commit in a follow-up commit (a commit can't hold its own hash), and
 # prepare() refuses to build if the tag ever points anywhere else.
-_commit='e456825d34451fb4608b8cabb099ed26130512b4'
+_commit='2ff2ddf6c393fd8e4536dac0b83eef34a29d86d5'
 source=("cymtx::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')
 
