@@ -535,7 +535,8 @@ void Player::setOnboarded(bool on) {
 
 const QStringList &Player::visualNames() {
     static const QStringList names{"ring", "bars", "kaleidoscope", "skyline", "phosphor", "pulsar",
-                                   "waterfall", "warp", "aurora", "turntable", "hologram", "cymatics"};
+                                   "waterfall", "warp", "aurora", "turntable", "hologram", "cymatics",
+                                   "ember", "pond", "lava", "colony"};
     return names;
 }
 

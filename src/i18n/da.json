@@ -901,5 +901,13 @@
     "other": "Din radio besøgte %n lande."
   },
   "Your tempo": "Dit tempo",
-  "the same days of %1": "de samme dage i %1"
+  "the same days of %1": "de samme dage i %1",
+  "EMBER": "GLØD",
+  "POND": "DAM",
+  "LAVA": "LAVA",
+  "COLONY": "KOLONI",
+  "Ember": "Glød",
+  "Pond": "Dam",
+  "Lava": "Lava",
+  "Colony": "Koloni"
 }

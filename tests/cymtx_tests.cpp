@@ -2253,7 +2253,7 @@ private slots:
         // state saved by 1.0.x (a number, Halo in ninth place) keeps its visual.
         QVERIFY(!remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"halo"}}}).value("ok").toBool());
         QCOMPARE(player.visualStyle(), 11);
-        QCOMPARE(Player::visualCount(), 12);
+        QCOMPARE(Player::visualCount(), 16);
         QCOMPARE(Player::visualFromSaved({{"visual", 2}}), 2);
         QCOMPARE(Player::visualFromSaved({{"visual", 9}}), 11);
         QCOMPARE(Player::visualFromSaved({{"visual", 10}}), 9);
@@ -2263,11 +2263,13 @@ private slots:
         QCOMPARE(Player::visualFromSaved({}), 11);
         QCOMPARE(Player::visualFromSaved({{"visualName", "hologram"}, {"visual", 3}}), 10);
         QCOMPARE(Player::visualFromSaved({{"visualName", "halo"}}), 11);
+        QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"next"}}}).value("visual").toString(), QString("ember"));
+        QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"colony"}}}).value("visual").toString(), QString("colony"));
         QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"next"}}}).value("visual").toString(), QString("ring"));
-        QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"previous"}}}).value("visual").toString(), QString("cymatics"));
+        QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"previous"}}}).value("visual").toString(), QString("colony"));
         QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"3"}}}).value("visual").toString(), QString("skyline"));
         QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"9"}}}).value("visual").toString(), QString("turntable"));
-        QVERIFY(!remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"13"}}}).value("ok").toBool());
+        QVERIFY(!remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"16"}}}).value("ok").toBool());
         QCOMPARE(remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"3"}}}).value("visual").toString(), QString("skyline"));
         QVERIFY(!remote.handle({{"cmd", "visual"}, {"args", QJsonArray{"mandelbrot"}}}).value("ok").toBool());
         QCOMPARE(remote.handle({{"cmd", "visual"}}).value("visual").toString(), QString("skyline"));

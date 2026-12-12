@@ -21,7 +21,8 @@ Rectangle {
     readonly property bool showWords: lyricsOn && hasWords
     readonly property bool wide: width >= 1080 && height >= 560
     readonly property var visualNames: [qsTr("RING"), qsTr("BARS"), qsTr("KALEIDOSCOPE"), qsTr("SKYLINE"),
-        qsTr("PHOSPHOR"), qsTr("PULSAR"), qsTr("WATERFALL"), qsTr("WARP"), qsTr("AURORA"), qsTr("TURNTABLE"), qsTr("HOLOGRAM"), qsTr("CYMATICS")]
+        qsTr("PHOSPHOR"), qsTr("PULSAR"), qsTr("WATERFALL"), qsTr("WARP"), qsTr("AURORA"), qsTr("TURNTABLE"), qsTr("HOLOGRAM"), qsTr("CYMATICS"),
+        qsTr("EMBER"), qsTr("POND"), qsTr("LAVA"), qsTr("COLONY")]
     readonly property real gutter: Math.max(16, Math.min(48, Math.min(width, height) * 0.05))
 
     // The cover's colours wash the background, softly: only its colours.
@@ -100,15 +101,17 @@ Rectangle {
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Style.motion ? Style.gentle : 0; easing.type: Easing.OutCubic } }
         }
-        // The pixel visualisers: Skyline, Phosphor, Pulsar, Waterfall, Warp, Aurora.
+        // The pixel visualisers: Skyline, Phosphor, Pulsar, Waterfall, Warp,
+        // Aurora (visuals 3 to 8), then Ember, Pond, Lava and Colony (12 to 15).
         PixelVisualView {
+            readonly property bool later: player.visualStyle >= 12
             anchors.fill: parent
             cell: Math.max(3, Math.ceil(Math.max(root.width, root.height) / (128 * Style.pixelDensity)))
-            mode: Math.max(0, player.visualStyle - 3)
+            mode: later ? PixelVisual.Ember + player.visualStyle - 12 : Math.max(0, player.visualStyle - 3)
             // Skyline, Pulsar and Warp have a middle: on the song, not
             // under the text.
             middle: focusPoint.x / Math.max(1, stage.width)
-            opacity: player.visualStyle >= 3 && player.visualStyle <= 8 ? 1 : 0
+            opacity: (player.visualStyle >= 3 && player.visualStyle <= 8) || later ? 1 : 0
             visible: opacity > 0
             Behavior on opacity { NumberAnimation { duration: Style.motion ? Style.gentle : 0; easing.type: Easing.OutCubic } }
         }

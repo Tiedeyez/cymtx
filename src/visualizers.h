@@ -36,7 +36,7 @@ class PixelVisual : public QQuickPaintedItem {
     Q_PROPERTY(double middle READ middle WRITE setMiddle NOTIFY changed)
 
 public:
-    enum Mode { Skyline, Scope, Ridges, Waterfall, Warp, Aurora, Ring, Count };
+    enum Mode { Skyline, Scope, Ridges, Waterfall, Warp, Aurora, Ring, Ember, Pond, Lava, Colony, Count };
     Q_ENUM(Mode)
 
     explicit PixelVisual(QQuickItem *parent = nullptr);
@@ -85,6 +85,7 @@ private:
     void plot(int x, int y, QRgb c);
     void fade(double keep);                          // phosphor persistence on m_glow
     float band(double u) const;                      // 0..1 across the spectrum, interpolated
+    double loudestBand() const;                      // where the loudest band is, 0..1
 
     void drawSkyline(const In &in);
     void drawScope(const In &in);
@@ -93,7 +94,14 @@ private:
     void drawWarp(const In &in);
     void drawAurora(const In &in);
     void drawRing(const In &in);
-    void rebuildRamp();                              // the ramp's few shades, once per palette
+    void drawEmber(const In &in);
+    void drawPond(const In &in);
+    void drawLava(const In &in);
+    void drawColony(const In &in);
+    void pondDrop(double x, double y, double radius, double strength);
+    void colonyStamp(int x, int y, int pattern);
+    int substeps(const In &in, double rate, int most);   // fixed-rate simulation steps due this frame
+    void rebuildRamp();                             // the ramp's few shades, once per palette
 
     Spectrum *m_spectrum = nullptr;
     int m_mode = Skyline;
@@ -114,6 +122,9 @@ private:
     // ramp() quantises to 10 shades; they are blended once, not per pixel.
     std::array<QRgb, 10> m_rampLut{};
     double m_rotation = 0;
+    double m_cooldown = 0;                           // Pond and Colony: time until a beat may land again
+    std::vector<uint8_t> m_cells, m_cellsNext;       // Colony: alive or not, per cell
+    std::vector<uint8_t> m_age;                      // Colony: generations alive, capped
     unsigned m_seed = 0x2545F491u;
     float random01();
 };

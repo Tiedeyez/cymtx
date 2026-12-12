@@ -47,6 +47,10 @@ QString PixelVisual::modeName(int mode) {
     case Warp: return tr("Warp");
     case Aurora: return tr("Aurora");
     case Ring: return tr("Ring");
+    case Ember: return tr("Ember");
+    case Pond: return tr("Pond");
+    case Lava: return tr("Lava");
+    case Colony: return tr("Colony");
     default: return {};
     }
 }
@@ -68,9 +72,13 @@ void PixelVisual::setMode(int mode) {
     m_mode = mode;
     // Trails and history belong to the visual that made them.
     std::fill(m_glow.begin(), m_glow.end(), 0.0f);
+    std::fill(m_glowHue.begin(), m_glowHue.end(), 0.0f);
+    std::fill(m_cells.begin(), m_cells.end(), uint8_t(0));
+    std::fill(m_age.begin(), m_age.end(), uint8_t(0));
     m_history.clear();
     m_stars.clear();
     m_scroll = 0;
+    m_cooldown = 0;
     emit changed();
     step(0, 0, 0.3, 0.3, 0.3, 0.3);
 }
@@ -113,6 +121,9 @@ void PixelVisual::ensureSize() {
     m_image.fill(Qt::transparent);
     m_glow.assign(size_t(w) * size_t(h), 0.0f);
     m_glowHue.assign(size_t(w) * size_t(h), 0.0f);
+    m_cells.assign(size_t(w) * size_t(h), 0);
+    m_cellsNext.assign(size_t(w) * size_t(h), 0);
+    m_age.assign(size_t(w) * size_t(h), 0);
     m_history.clear();
     m_stars.clear();
 }
@@ -205,6 +216,10 @@ void PixelVisual::step(double dt, double pulse, double level, double low, double
     case Warp: drawWarp(in); break;
     case Aurora: drawAurora(in); break;
     case Ring: drawRing(in); break;
+    case Ember: drawEmber(in); break;
+    case Pond: drawPond(in); break;
+    case Lava: drawLava(in); break;
+    case Colony: drawColony(in); break;
     default: break;
     }
     update();
@@ -618,4 +633,248 @@ void PixelVisual::drawRing(const In &in) {
             }
         }
     }
+}
+
+// Where across the spectrum (0..1) the loudest band is right now.
+double PixelVisual::loudestBand() const {
+    if (!m_spectrum)
+        return 0;
+    const auto &b = m_spectrum->bands();
+    const auto top = std::max_element(b.begin(), b.end());
+    return double(top - b.begin()) / (Spectrum::Bands - 1);
+}
+
+// How many fixed-rate simulation steps this frame owes: the sims below move
+// the same speed at 30 frames a second (the phone) and 144 (a fast monitor).
+// A held frame (dt 0) still runs one, so a fresh visual isn't empty.
+int PixelVisual::substeps(const In &in, double rate, int most) {
+    if (in.dt <= 0)
+        return 1;
+    m_scroll += in.dt * rate;
+    const int n = int(m_scroll);
+    m_scroll -= n;
+    return std::min(n, most);
+}
+
+// ---- Ember: a fire fed from below by the spectrum, the bass in the middle.
+// The bed is speckled with hot spots (more where the music is loud); each
+// cell rises from the average of the cells under it, cooling, so the hot
+// spots grow into flames that lick, merge and break up. A beat flares.
+void PixelVisual::drawEmber(const In &in) {
+    const int w = m_image.width(), h = m_image.height();
+    const double centre = w * m_middle, half = std::max(1.0, std::min(centre, w - centre));
+    const int steps = substeps(in, 60, 4);
+    const double cool = (1.6 - 0.9 * in.level) / h;   // louder burns taller
+    float *g = m_glow.data();
+    for (int s = 0; s < steps; ++s) {
+        for (int y = 0; y < h - 1; ++y) {
+            float *row = g + size_t(y) * size_t(w);
+            const float *below = row + w, *below2 = g + size_t(std::min(y + 2, h - 1)) * size_t(w);
+            for (int x = 0; x < w; ++x) {
+                const int l = x > 0 ? x - 1 : x, r = x < w - 1 ? x + 1 : x;
+                const float avg = (below[l] + below[x] + below[r] + below2[x]) * 0.25f;
+                row[x] = std::max(0.0f, avg * 0.995f - float(cool * random01() * 2.0));
+            }
+        }
+        float *feed = g + size_t(h - 1) * size_t(w);
+        for (int x = 0; x < w; ++x) {
+            const double reach = std::abs(x - centre + 0.5) / half;
+            const double v = std::pow(band(std::min(1.0, reach)), 1.2) * std::clamp(1 - (reach - 1) * 2.5, 0.0, 1.0);
+            const bool hot = random01() < 0.3 + 0.55 * v + 0.3 * m_flash;
+            feed[x] = hot ? float(std::min(1.0, 0.85 + 0.6 * v + 0.4 * m_flash)) : 0.05f;
+        }
+    }
+    // The bed itself (the last row) is hidden: it shows the row above. The
+    // faint haze between flames is left out, so the flames have edges.
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const float v = g[size_t(std::min(y, h - 2)) * size_t(w) + size_t(x)];
+            plot(x, y, v < 0.15f ? qRgba(0, 0, 0, 0) : ramp((v - 0.08) * 1.3, x, y));
+        }
+}
+
+// ---- Pond: a still surface, lit from the side. A beat lets a drop fall where
+// the music is loudest; the highs keep a light rain going. Waves run, cross
+// and fade by the wave equation (two height fields, the last and this one).
+void PixelVisual::pondDrop(double x, double y, double radius, double strength) {
+    const int w = m_image.width(), h = m_image.height();
+    for (int dy = -int(radius); dy <= int(radius); ++dy)
+        for (int dx = -int(radius); dx <= int(radius); ++dx) {
+            const int px = int(x) + dx, py = int(y) + dy;
+            const double d = std::hypot(dx, dy) / std::max(1.0, radius);
+            if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1 || d > 1)
+                continue;
+            m_glow[size_t(py) * size_t(w) + size_t(px)] -= float(strength * (1 - d * d));
+        }
+}
+
+void PixelVisual::drawPond(const In &in) {
+    const int w = m_image.width(), h = m_image.height();
+    if (w < 3 || h < 3)
+        return;
+    m_cooldown -= in.dt;
+    if (in.pulse > 0.5 && m_cooldown <= 0) {
+        // Across: where the loudest band sits (mirrored about the middle).
+        const double u = loudestBand();
+        const double side = random01() < 0.5 ? -1 : 1;
+        const double x = std::clamp(w * m_middle + side * u * w * 0.45 + (random01() - 0.5) * w * 0.15, 2.0, w - 3.0);
+        pondDrop(x, 2 + random01() * (h - 4), 1.5 + 2.0 * in.low, 1.2 + 1.2 * in.low);
+        m_cooldown = 0.16;
+    }
+    if (random01() < in.dt * (1 + 6 * in.high))
+        pondDrop(1 + random01() * (w - 2), 1 + random01() * (h - 2), 1, 0.35 + 0.4 * in.high);
+    const int steps = substeps(in, 50, 4);
+    for (int s = 0; s < steps; ++s) {
+        // next = (sum of the four neighbours) / 2 - last; damped. Written over
+        // the last field, which then becomes this one.
+        float *now = m_glow.data(), *last = m_glowHue.data();
+        for (int y = 1; y < h - 1; ++y)
+            for (int x = 1; x < w - 1; ++x) {
+                const size_t i = size_t(y) * size_t(w) + size_t(x);
+                last[i] = ((now[i - 1] + now[i + 1] + now[i - size_t(w)] + now[i + size_t(w)]) * 0.5f - last[i]) * 0.975f;
+            }
+        std::swap(m_glow, m_glowHue);
+    }
+    // Light from the upper left: a slope facing it shines, the rest is the
+    // water (transparent), so the cover's colours show through as the pond.
+    const float *z = m_glow.data();
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            if (x < 1 || y < 1 || x >= w - 1 || y >= h - 1) {
+                plot(x, y, qRgba(0, 0, 0, 0));
+                continue;
+            }
+            const size_t i = size_t(y) * size_t(w) + size_t(x);
+            const double slope = (z[i + 1] - z[i - 1]) + (z[i + size_t(w)] - z[i - size_t(w)]);
+            const double v = slope * 1.6 + std::abs(z[i]) * 0.5;
+            plot(x, y, v < 0.08 ? qRgba(0, 0, 0, 0) : ramp(0.18 + 0.82 * std::min(1.0, v) + 0.08 * m_flash, x, y));
+        }
+}
+
+// ---- Lava: a lamp of slow, soft blobs that meet and part. Each blob is a
+// part of the spectrum and swells with it: the bass blobs heavy and low, the
+// treble small and quick. Where they meet they merge into one shape.
+void PixelVisual::drawLava(const In &in) {
+    const int w = m_image.width(), h = m_image.height();
+    constexpr int Blobs = 7;
+    if (m_stars.size() != size_t(Blobs))
+        for (int i = int(m_stars.size()); i < Blobs; ++i)   // x, y: phases; z: speed; px, py: unused
+            m_stars.push_back({random01() * float(Tau), random01() * float(Tau), 0.6f + random01() * 0.8f, 0, 0});
+    m_rotation += in.dt * (0.35 + 0.6 * in.level);   // the lamp warms with the music
+    const double unit = std::min(w, h);
+    double bx[Blobs], by[Blobs], br2[Blobs];
+    QRgb colour[Blobs];
+    const QRgb hues[4] = {m_palette[2].rgb(), m_palette[3].rgb(), m_palette[0].rgb(), m_palette[1].rgb()};
+    for (int i = 0; i < Blobs; ++i) {
+        const auto &s = m_stars[size_t(i)];
+        const double u = (i + 0.5) / Blobs;          // its part of the spectrum
+        const double t = m_rotation * s.z * (1.3 - 0.6 * (1 - u));
+        // Lows sink, highs rise: each blob wanders round its own level.
+        const double home = 0.72 - 0.44 * u;
+        bx[i] = w * m_middle + std::sin(t * 0.7 + s.x) * w * 0.34;
+        by[i] = h * (home + 0.22 * std::sin(t + s.y));
+        const double r = unit * ((0.13 - 0.05 * u) + 0.10 * band(u) + (u < 0.3 ? 0.03 * in.pulse : 0));
+        br2[i] = r * r;
+        colour[i] = hues[i % 4];
+    }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            double field = 0, best = 0;
+            int owner = 0;
+            for (int i = 0; i < Blobs; ++i) {
+                const double dx = x + 0.5 - bx[i], dy = y + 0.5 - by[i];
+                const double f = br2[i] / (dx * dx + dy * dy + 1.0);
+                field += f;
+                if (f > best) {
+                    best = f;
+                    owner = i;
+                }
+            }
+            if (field < 0.72) {
+                plot(x, y, qRgba(0, 0, 0, 0));
+                continue;
+            }
+            // A dim rim just outside the edge, the body, then a hot core.
+            const double v = field < 1.0 ? 0.3 : std::min(1.0, 0.55 + (field - 1.0) * 0.35 + 0.1 * m_flash);
+            const QRgb base = mixRgb(colour[owner], m_palette[5].rgb(), field > 2.6 ? 0.45 : 0.0);
+            plot(x, y, tint(base, v, x, y));
+        }
+}
+
+// ---- Colony: Conway's Life, kept alive by the music. Each beat drops a
+// small seed (a glider, an R-pentomino or an acorn) where the loudest band
+// sits; the highs scatter a few loose cells. Cells shine while young and
+// fade as they age; a dying cell leaves a short trail.
+void PixelVisual::colonyStamp(int x, int y, int pattern) {
+    static const std::vector<std::pair<int, int>> shapes[3] = {
+        {{1, 0}, {2, 1}, {0, 2}, {1, 2}, {2, 2}},                         // glider
+        {{1, 0}, {2, 0}, {0, 1}, {1, 1}, {1, 2}},                         // R-pentomino
+        {{1, 0}, {3, 1}, {0, 2}, {1, 2}, {4, 2}, {5, 2}, {6, 2}},         // acorn
+    };
+    const int w = m_image.width(), h = m_image.height();
+    const bool flip = random01() < 0.5;
+    for (const auto &[dx, dy] : shapes[pattern % 3]) {
+        const int px = ((x + (flip ? -dx : dx)) % w + w) % w, py = ((y + dy) % h + h) % h;
+        m_cells[size_t(py) * size_t(w) + size_t(px)] = 1;
+    }
+}
+
+void PixelVisual::drawColony(const In &in) {
+    const int w = m_image.width(), h = m_image.height();
+    if (w < 8 || h < 8)
+        return;
+    const size_t n = size_t(w) * size_t(h);
+    m_cooldown -= in.dt;
+    int alive = 0;
+    for (uint8_t c : m_cells)
+        alive += c;
+    // An empty or dying board gets a fresh scatter, so it is never blank.
+    if (alive < int(n / 60))
+        for (int k = 0; k < 6; ++k)
+            colonyStamp(int(random01() * w), int(random01() * h), int(random01() * 3));
+    if (in.pulse > 0.5 && m_cooldown <= 0) {
+        const double u = loudestBand();
+        const double side = random01() < 0.5 ? -1 : 1;
+        colonyStamp(int(w * m_middle + side * u * w * 0.45), int(random01() * h), int(random01() * 3));
+        m_cooldown = 0.2;
+    }
+    for (int k = int(in.high * 4 * random01()); k > 0; --k)
+        m_cells[size_t(random01() * float(n - 1))] = 1;
+    // Generations a second: quicker when the music is louder.
+    m_rotation += in.dt * (6 + 10 * in.level);
+    int gens = in.dt <= 0 ? 0 : int(m_rotation);
+    m_rotation -= gens;
+    gens = std::min(gens, 3);
+    fade(std::exp(-in.dt / 0.45));
+    for (int g = 0; g < gens; ++g) {
+        for (int y = 0; y < h; ++y) {
+            const int up = (y + h - 1) % h, down = (y + 1) % h;
+            for (int x = 0; x < w; ++x) {
+                const int l = (x + w - 1) % w, r = (x + 1) % w;
+                const uint8_t *a = m_cells.data();
+                const int count = a[up * w + l] + a[up * w + x] + a[up * w + r] + a[y * w + l] + a[y * w + r]
+                                + a[down * w + l] + a[down * w + x] + a[down * w + r];
+                const size_t i = size_t(y) * size_t(w) + size_t(x);
+                const uint8_t next = (count == 3 || (count == 2 && a[i])) ? 1 : 0;
+                m_cellsNext[i] = next;
+                if (a[i] && !next)
+                    m_glow[i] = 1.0f;   // the trail of a cell that just died
+                m_age[i] = next ? uint8_t(std::min(255, m_age[i] + 1)) : 0;
+            }
+        }
+        std::swap(m_cells, m_cellsNext);
+    }
+    for (int y = 0; y < h; ++y)
+        for (int x = 0; x < w; ++x) {
+            const size_t i = size_t(y) * size_t(w) + size_t(x);
+            if (m_cells[i]) {
+                // Newborn cells shine near the top of the ramp, old ones settle.
+                const double youth = std::exp(-m_age[i] / 14.0);
+                plot(x, y, ramp(0.5 + 0.45 * youth + 0.1 * m_flash, x, y));
+            } else if (m_glow[i] > 0.12f) {
+                plot(x, y, tint(m_palette[2].rgb(), m_glow[i] * 0.55, x, y));
+            } else {
+                plot(x, y, qRgba(0, 0, 0, 0));
+            }
+        }
 }

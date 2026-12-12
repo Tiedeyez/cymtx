@@ -901,5 +901,13 @@
     "other": "Tu radio visitó %n países."
   },
   "Your tempo": "Tu tempo",
-  "the same days of %1": "los mismos días de %1"
+  "the same days of %1": "los mismos días de %1",
+  "EMBER": "BRASAS",
+  "POND": "ESTANQUE",
+  "LAVA": "LAVA",
+  "COLONY": "COLONIA",
+  "Ember": "Brasas",
+  "Pond": "Estanque",
+  "Lava": "Lava",
+  "Colony": "Colonia"
 }

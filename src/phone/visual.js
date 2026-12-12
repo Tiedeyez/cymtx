@@ -1,6 +1,6 @@
 "use strict";
 // CymtX's pixel visualisers on the phone: Ring, Skyline, Phosphor, Pulsar,
-// Waterfall, Warp and Aurora, ported line for line from the desktop's
+// Waterfall, Warp, Aurora, Ember, Pond, Lava and Colony, ported line for line from the desktop's
 // PixelVisual (src/visualizers.cpp), so both draw the same thing.
 //
 // Built for a phone's battery:
@@ -39,7 +39,8 @@ window.CymtxVisual = (() => {
   const MODES = [
     { id: "ring", name: "Ring" }, { id: "skyline", name: "Skyline" }, { id: "phosphor", name: "Phosphor" },
     { id: "pulsar", name: "Pulsar" }, { id: "waterfall", name: "Waterfall" }, { id: "warp", name: "Warp" },
-    { id: "aurora", name: "Aurora" },
+    { id: "aurora", name: "Aurora" }, { id: "ember", name: "Ember" }, { id: "pond", name: "Pond" },
+    { id: "lava", name: "Lava" }, { id: "colony", name: "Colony" },
   ];
 
   class Pixels {
@@ -49,6 +50,8 @@ window.CymtxVisual = (() => {
       this.data = new Uint32Array(0);
       this.glow = new Float32Array(0);
       this.hue = new Float32Array(0);
+      this.cells = new Uint8Array(0); this.cellsNext = new Uint8Array(0); this.age = new Uint8Array(0);
+      this.cooldown = 0;
       this.history = []; this.stars = [];
       this.caps = new Float32Array(BANDS); this.capFall = new Float32Array(BANDS);
       this.time = 0; this.scroll = 0; this.flash = 0; this.floor = 0; this.rotation = 0;
@@ -64,7 +67,8 @@ window.CymtxVisual = (() => {
     setMode(mode) {
       if (mode === this.mode) return;
       this.mode = mode;
-      this.glow.fill(0); this.history = []; this.stars = []; this.scroll = 0;
+      this.glow.fill(0); this.hue.fill(0); this.cells.fill(0); this.age.fill(0);
+      this.history = []; this.stars = []; this.scroll = 0; this.cooldown = 0;
     }
     // accent, cyan, blue, magenta, bright, foreground: the theme's colours.
     setColours(list, window) {
@@ -80,6 +84,7 @@ window.CymtxVisual = (() => {
       this.data = new Uint32Array(w * h);
       this.glow = new Float32Array(w * h);
       this.hue = new Float32Array(w * h);
+      this.cells = new Uint8Array(w * h); this.cellsNext = new Uint8Array(w * h); this.age = new Uint8Array(w * h);
       this.history = []; this.stars = [];
       return true;
     }
@@ -371,6 +376,186 @@ window.CymtxVisual = (() => {
           const mirror = ground - (y - ground) * 2;
           const above = mirror >= 0 ? data[mirror * w + x] : 0;
           data[y * w + x] = above >>> 24 && (x + y) % 2 ? mix(win, above, 0.3) : win;
+        }
+    }
+
+    // How many fixed-rate simulation steps this frame owes (see substeps()
+    // in visualizers.cpp): the same speed at any frame rate.
+    substeps(dt, rate, most) {
+      if (dt <= 0) return 1;
+      this.scroll += dt * rate;
+      const n = Math.trunc(this.scroll);
+      this.scroll -= n;
+      return Math.min(n, most);
+    }
+    loudestBand() {
+      let top = 0;
+      for (let i = 1; i < BANDS; ++i) if (this.bands[i] > this.bands[top]) top = i;
+      return top / (BANDS - 1);
+    }
+
+    // Ember: a fire fed from below by the spectrum, the bass in the middle.
+    // The bed is speckled with hot spots (more where the music is loud);
+    // each cell rises from the average of the cells under it, cooling, so
+    // the hot spots grow into flames that lick, merge and break up.
+    ember(dt, m) {
+      const w = this.w, h = this.h, g = this.glow;
+      const centre = w * this.middle, half = Math.max(1, Math.min(centre, w - centre));
+      const steps = this.substeps(dt, 60, 4), cool = (1.6 - 0.9 * m.level) / h;
+      for (let s = 0; s < steps; ++s) {
+        for (let y = 0; y < h - 1; ++y) {
+          const row = y * w, below = row + w, below2 = Math.min(y + 2, h - 1) * w;
+          for (let x = 0; x < w; ++x) {
+            const l = x > 0 ? x - 1 : x, r = x < w - 1 ? x + 1 : x;
+            const avg = (g[below + l] + g[below + x] + g[below + r] + g[below2 + x]) * 0.25;
+            g[row + x] = Math.max(0, avg * 0.995 - cool * this.random01() * 2);
+          }
+        }
+        const feed = (h - 1) * w;
+        for (let x = 0; x < w; ++x) {
+          const reach = Math.abs(x - centre + 0.5) / half;
+          const v = Math.pow(this.band(Math.min(1, reach)), 1.2) * clamp(1 - (reach - 1) * 2.5, 0, 1);
+          const hot = this.random01() < 0.3 + 0.55 * v + 0.3 * this.flash;
+          g[feed + x] = hot ? Math.min(1, 0.85 + 0.6 * v + 0.4 * this.flash) : 0.05;
+        }
+      }
+      for (let y = 0; y < h; ++y)
+        for (let x = 0; x < w; ++x) {
+          const v = g[Math.min(y, h - 2) * w + x];
+          this.data[y * w + x] = v < 0.15 ? 0 : this.ramp((v - 0.08) * 1.3, x, y);
+        }
+    }
+
+    // Pond: drops on the beat where the music is loudest, a light rain from
+    // the highs, and waves by the wave equation over two height fields.
+    pondDrop(x, y, radius, strength) {
+      const w = this.w, h = this.h, r = Math.trunc(radius);
+      for (let dy = -r; dy <= r; ++dy)
+        for (let dx = -r; dx <= r; ++dx) {
+          const px = Math.trunc(x) + dx, py = Math.trunc(y) + dy, d = Math.hypot(dx, dy) / Math.max(1, radius);
+          if (px < 1 || py < 1 || px >= w - 1 || py >= h - 1 || d > 1) continue;
+          this.glow[py * w + px] -= strength * (1 - d * d);
+        }
+    }
+    pond(dt, m) {
+      const w = this.w, h = this.h;
+      if (w < 3 || h < 3) return;
+      this.cooldown -= dt;
+      if (m.pulse > 0.5 && this.cooldown <= 0) {
+        const u = this.loudestBand(), side = this.random01() < 0.5 ? -1 : 1;
+        const x = clamp(w * this.middle + side * u * w * 0.45 + (this.random01() - 0.5) * w * 0.15, 2, w - 3);
+        this.pondDrop(x, 2 + this.random01() * (h - 4), 1.5 + 2 * m.low, 1.2 + 1.2 * m.low);
+        this.cooldown = 0.16;
+      }
+      if (this.random01() < dt * (1 + 6 * m.high))
+        this.pondDrop(1 + this.random01() * (w - 2), 1 + this.random01() * (h - 2), 1, 0.35 + 0.4 * m.high);
+      const steps = this.substeps(dt, 50, 4);
+      for (let s = 0; s < steps; ++s) {
+        const now = this.glow, last = this.hue;
+        for (let y = 1; y < h - 1; ++y)
+          for (let x = 1; x < w - 1; ++x) {
+            const i = y * w + x;
+            last[i] = ((now[i - 1] + now[i + 1] + now[i - w] + now[i + w]) * 0.5 - last[i]) * 0.975;
+          }
+        this.glow = last; this.hue = now;
+      }
+      const z = this.glow;
+      this.data.fill(0);
+      for (let y = 1; y < h - 1; ++y)
+        for (let x = 1; x < w - 1; ++x) {
+          const i = y * w + x;
+          const v = ((z[i + 1] - z[i - 1]) + (z[i + w] - z[i - w])) * 1.6 + Math.abs(z[i]) * 0.5;
+          if (v >= 0.08) this.data[i] = this.ramp(0.18 + 0.82 * Math.min(1, v) + 0.08 * this.flash, x, y);
+        }
+    }
+
+    // Lava: seven soft blobs, each a part of the spectrum, that meet and part.
+    lava(dt, m) {
+      const w = this.w, h = this.h, p = this.palette, BLOBS = 7;
+      while (this.stars.length < BLOBS)
+        this.stars.push({ x: this.random01() * TAU, y: this.random01() * TAU, z: 0.6 + this.random01() * 0.8 });
+      this.rotation += dt * (0.35 + 0.6 * m.level);
+      const unit = Math.min(w, h), hues = [p[2], p[3], p[0], p[1]];
+      const bx = new Float64Array(BLOBS), by = new Float64Array(BLOBS), br2 = new Float64Array(BLOBS);
+      for (let i = 0; i < BLOBS; ++i) {
+        const s = this.stars[i], u = (i + 0.5) / BLOBS;
+        const t = this.rotation * s.z * (1.3 - 0.6 * (1 - u)), home = 0.72 - 0.44 * u;
+        bx[i] = w * this.middle + Math.sin(t * 0.7 + s.x) * w * 0.34;
+        by[i] = h * (home + 0.22 * Math.sin(t + s.y));
+        const r = unit * ((0.13 - 0.05 * u) + 0.10 * this.band(u) + (u < 0.3 ? 0.03 * m.pulse : 0));
+        br2[i] = r * r;
+      }
+      for (let y = 0; y < h; ++y)
+        for (let x = 0; x < w; ++x) {
+          let field = 0, best = 0, owner = 0;
+          for (let i = 0; i < BLOBS; ++i) {
+            const dx = x + 0.5 - bx[i], dy = y + 0.5 - by[i], f = br2[i] / (dx * dx + dy * dy + 1);
+            field += f;
+            if (f > best) { best = f; owner = i; }
+          }
+          if (field < 0.72) { this.data[y * w + x] = 0; continue; }
+          const v = field < 1 ? 0.3 : Math.min(1, 0.55 + (field - 1) * 0.35 + 0.1 * this.flash);
+          const base = mix(hues[owner % 4], p[5], field > 2.6 ? 0.45 : 0);
+          this.data[y * w + x] = this.tint(base, v, x, y);
+        }
+    }
+
+    // Colony: Conway's Life, seeded by the beat where the music is loudest.
+    colonyStamp(x, y, pattern) {
+      const SHAPES = [
+        [[1, 0], [2, 1], [0, 2], [1, 2], [2, 2]],
+        [[1, 0], [2, 0], [0, 1], [1, 1], [1, 2]],
+        [[1, 0], [3, 1], [0, 2], [1, 2], [4, 2], [5, 2], [6, 2]],
+      ];
+      const w = this.w, h = this.h, flip = this.random01() < 0.5;
+      for (const [dx, dy] of SHAPES[pattern % 3]) {
+        const px = (((x + (flip ? -dx : dx)) % w) + w) % w, py = (((y + dy) % h) + h) % h;
+        this.cells[py * w + px] = 1;
+      }
+    }
+    colony(dt, m) {
+      const w = this.w, h = this.h, n = w * h;
+      if (w < 8 || h < 8) return;
+      let cells = this.cells;
+      this.cooldown -= dt;
+      let alive = 0;
+      for (let i = 0; i < n; ++i) alive += cells[i];
+      if (alive < n / 60)
+        for (let k = 0; k < 6; ++k)
+          this.colonyStamp(Math.trunc(this.random01() * w), Math.trunc(this.random01() * h), Math.trunc(this.random01() * 3));
+      if (m.pulse > 0.5 && this.cooldown <= 0) {
+        const u = this.loudestBand(), side = this.random01() < 0.5 ? -1 : 1;
+        this.colonyStamp(Math.trunc(w * this.middle + side * u * w * 0.45), Math.trunc(this.random01() * h), Math.trunc(this.random01() * 3));
+        this.cooldown = 0.2;
+      }
+      for (let k = Math.trunc(m.high * 4 * this.random01()); k > 0; --k) cells[Math.trunc(this.random01() * (n - 1))] = 1;
+      this.rotation += dt * (6 + 10 * m.level);
+      const gens = dt <= 0 ? 0 : Math.min(3, Math.trunc(this.rotation));
+      if (dt > 0) this.rotation -= Math.trunc(this.rotation);
+      this.fade(Math.exp(-dt / 0.45));
+      for (let g = 0; g < gens; ++g) {
+        const a = this.cells, next = this.cellsNext;
+        for (let y = 0; y < h; ++y) {
+          const up = ((y + h - 1) % h) * w, row = y * w, down = ((y + 1) % h) * w;
+          for (let x = 0; x < w; ++x) {
+            const l = (x + w - 1) % w, r = (x + 1) % w;
+            const count = a[up + l] + a[up + x] + a[up + r] + a[row + l] + a[row + r] + a[down + l] + a[down + x] + a[down + r];
+            const i = row + x, live = count === 3 || (count === 2 && a[i]) ? 1 : 0;
+            next[i] = live;
+            if (a[i] && !live) this.glow[i] = 1;
+            this.age[i] = live ? Math.min(255, this.age[i] + 1) : 0;
+          }
+        }
+        this.cells = next; this.cellsNext = a;
+      }
+      cells = this.cells;
+      const p = this.palette;
+      for (let y = 0; y < h; ++y)
+        for (let x = 0; x < w; ++x) {
+          const i = y * w + x;
+          if (cells[i]) this.data[i] = this.ramp(0.5 + 0.45 * Math.exp(-this.age[i] / 14) + 0.1 * this.flash, x, y);
+          else if (this.glow[i] > 0.12) this.data[i] = this.tint(p[2], this.glow[i] * 0.55, x, y);
+          else this.data[i] = 0;
         }
     }
 
