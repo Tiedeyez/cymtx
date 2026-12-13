@@ -43,6 +43,7 @@ constexpr Asset Assets[] = {
     {"index.html", ":/phone/index.html", "text/html; charset=utf-8"},
     {"app.js", ":/phone/app.js", "text/javascript; charset=utf-8"},
     {"visual.js", ":/phone/visual.js", "text/javascript; charset=utf-8"},
+    {"look.js", ":/phone/look.js", "text/javascript; charset=utf-8"},
     {"app.css", ":/phone/app.css", "text/css; charset=utf-8"},
     {"manifest.webmanifest", ":/phone/manifest.webmanifest", "application/manifest+json"},
     {"icon-180.png", ":/phone/icon-180.png", "image/png"},
@@ -349,6 +350,7 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             if (m_theme) {
                 s.insert("accent", m_theme->accent());
                 s.insert("palette", QJsonArray::fromStringList(m_theme->palette()));
+                s.insert("theme", m_theme->look());
             }
             s.insert("calm", m_player->calm());
             return {{"status", s}, {"queue", queue}};
@@ -450,6 +452,8 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
             r.remove("songPaths");  // files stay on the computer
             return r;
         }
+        if (rest == "api/themes" && m_theme)
+            return {{"themes", m_theme->installed()}, {"current", m_theme->look().value("name")}};
         if (rest == "api/podcasts" && m_podcasts) {
             auto pick = [](const QVariantList &list, std::initializer_list<const char *> keys, int cap) {
                 QJsonArray out;
@@ -614,7 +618,13 @@ QJsonObject PhoneRemote::handle(const QString &method, const QString &rest, cons
         m_podcasts->markPlayed(value.toString(), in.value("played").toBool(true));
     else if (cmd == "podcastRefresh" && m_podcasts)
         m_podcasts->refresh(true);
-    else {
+    else if (cmd == "theme" && m_theme && value.isString()) {
+        // Only a theme api/themes offers; the whole desktop follows.
+        if (!m_theme->apply(value.toString().left(64))) {
+            status = 409;
+            return {{"error", "can't switch to that theme now"}};
+        }
+    } else {
         status = 400;
         return {{"error", "unknown"}};
     }

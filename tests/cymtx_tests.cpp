@@ -8,6 +8,7 @@
 #include <cstring>
 #include <thread>
 #include <QJsonDocument>
+#include <QJSEngine>
 #include <QLocalSocket>
 #include <QSaveFile>
 #include <QRegularExpression>
@@ -2357,6 +2358,115 @@ private slots:
         f.write("accent = \"#89b4fa\"\n");
         f.close();
         QCOMPARE(Theme::readAccent(dir.filePath("colors.toml")), QString("#89b4fa"));
+    }
+
+    // The phone's theme picker: every theme folder, the user's own winning
+    // over Omarchy's, hardware-only and odd names left out; the current
+    // theme's look; switching only to an offered theme, through one argv.
+    void themesAreListedAndSwitched() {
+        QTemporaryDir dir;
+        auto theme = [&](const QString &folder, const QByteArray &colours, const QByteArray &hardware = {}) {
+            QDir().mkpath(dir.filePath(folder));
+            QFile f(dir.filePath(folder + "/colors.toml"));
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write(colours);
+            f.close();
+            if (!hardware.isEmpty()) {
+                QFile h(dir.filePath(folder + "/hardware"));
+                QVERIFY(h.open(QIODevice::WriteOnly));
+                h.write(hardware);
+            }
+        };
+        theme("user/mine", "accent = \"#112233\"\nbackground = \"#000000\"\nforeground = \"#ffffff\"\n");
+        theme("system/mine", "accent = \"#999999\"\n");
+        theme("system/tokyo-night", "accent = '#7aa2f7'\nbg = \"#1a1b26\"\nfg = \"#a9b1d6\"\n");
+        theme("system/only-elsewhere", "accent = \"#ff0000\"\n", "no-such,machine\n");
+        theme("system/-dash", "accent = \"#ff0000\"\n");
+        theme("system/semi;colon", "accent = \"#ff0000\"\n");
+        const QStringList roots{dir.filePath("user"), dir.filePath("system")};
+        const QJsonArray list = Theme::listThemes(roots, "tokyo-night");
+        QStringList ids;
+        for (const QJsonValue &v : list)
+            ids << v.toObject().value("id").toString();
+        QCOMPARE(ids, (QStringList{"mine", "tokyo-night"}));
+        QCOMPARE(list[0].toObject().value("accent").toString(), QString("#112233"));
+        QCOMPARE(list[0].toObject().value("current").toBool(), false);
+        const QJsonObject tokyo = list[1].toObject();
+        QCOMPARE(tokyo.value("name").toString(), QString("Tokyo Night"));
+        QCOMPARE(tokyo.value("background").toString(), QString("#1a1b26"));
+        QCOMPARE(tokyo.value("foreground").toString(), QString("#a9b1d6"));
+        QCOMPARE(tokyo.value("current").toBool(), true);
+
+        // Omarchy's current folder: theme/colors.toml and theme.name.
+        theme("current/theme", "accent = \"#fab387\"\nbackground = \"#eff1f5\"\nforeground = \"#4c4f69\"\n");
+        QFile name(dir.filePath("current/theme.name"));
+        QVERIFY(name.open(QIODevice::WriteOnly));
+        name.write("catppuccin-latte\n");
+        name.close();
+        Theme current(dir.filePath("current"));
+        const QJsonObject look = current.look();
+        QCOMPARE(look.value("name").toString(), QString("catppuccin-latte"));
+        QCOMPARE(look.value("mode").toString(), QString("light"));
+        QCOMPARE(look.value("background").toString(), QString("#eff1f5"));
+        QCOMPARE(look.value("accent").toString(), QString("#fab387"));
+
+        const QString log = dir.filePath("args.log");
+        QFile tool(dir.filePath("theme-set"));
+        QVERIFY(tool.open(QIODevice::WriteOnly));
+        tool.write(QString("#!/bin/sh\nprintf '%s|%s\\n' \"$#\" \"$1\" >> '%1'\n").arg(log).toUtf8());
+        tool.close();
+        tool.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        current.setThemeRoots(roots);
+        current.setThemeTool(tool.fileName());
+        QVERIFY(!current.apply("only-elsewhere"));
+        QVERIFY(!current.apply("../system/mine"));
+        QVERIFY(!current.apply("nope"));
+        QVERIFY(current.apply("tokyo-night"));
+        QVERIFY(!current.apply("mine")); // too soon after the last
+        QTRY_VERIFY(QFileInfo(log).size() > 0);
+        QFile got(log);
+        QVERIFY(got.open(QIODevice::ReadOnly));
+        QCOMPARE(got.readAll(), QByteArray("1|tokyo-night\n"));
+    }
+
+    // The phone's colours (look.js) read at 7:1 on every surface, for every
+    // theme in the snapshot and for awkward accents, dark and light.
+    void phoneLookReadsAt7To1() {
+        QFile script(":/phone/look.js");
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        QJSEngine js;
+        const QJSValue loaded = js.evaluate(QString::fromUtf8(script.readAll()), "look.js");
+        QVERIFY2(!loaded.isError(), qPrintable(loaded.toString()));
+        QJSValue look = js.globalObject().property("CymtxLook");
+        QVERIFY(look.isObject());
+        QList<QJsonObject> themes;
+        for (const QFileInfo &d : QDir(QFINDTESTDATA("data/themes")).entryInfoList(QDir::Dirs | QDir::NoDotAndDotDot))
+            themes << Theme(d.absoluteFilePath()).look();
+        QVERIFY(themes.size() >= 20);
+        for (const char *accent : {"#808080", "#ffff00", "#0000ff", "#ffffff", "#000000"})
+            for (const char *bg : {"#000000", "#ffffff", "#777777"})
+                themes << QJsonObject{{"background", bg}, {"foreground", bg}, {"accent", accent}};
+        themes << QJsonObject{} << QJsonObject{{"background", "not a colour"}, {"accent", "<b>"}};
+        QStringList failures;
+        for (const QJsonObject &t : std::as_const(themes)) {
+            const QJSValue result = look.property("derive").call({js.toScriptValue(t.toVariantMap())});
+            QVERIFY2(!result.isError(), qPrintable(result.toString()));
+            const QJSValue vars = result.property("vars");
+            const QJSValue surfaces = result.property("surfaces");
+            auto ratio = [&](const QString &a, const QString &b) {
+                return look.property("ratio").call({a, b}).toNumber();
+            };
+            for (const char *text : {"--text", "--muted", "--accent-text"})
+                for (int i = 0; i < 3; ++i) {
+                    const double r = ratio(vars.property(text).toString(), surfaces.property(i).toString());
+                    if (r < 7)
+                        failures << QString("%1 %2 on %3: %4").arg(QJsonDocument(t).toJson(QJsonDocument::Compact), text,
+                                                                  surfaces.property(i).toString()).arg(r);
+                }
+            if (ratio(vars.property("--on-accent").toString(), vars.property("--accent").toString()) < 7)
+                failures << QString("%1 on-accent").arg(QJsonDocument(t).toJson(QJsonDocument::Compact));
+        }
+        QVERIFY2(failures.isEmpty(), qPrintable(failures.join("\n")));
     }
 
     // AAA on every Omarchy theme: each text colour CymtX draws, on each

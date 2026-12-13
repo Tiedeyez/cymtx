@@ -522,6 +522,9 @@ const VIEWS = {
         select("Equalizer", [["", "Off"], ...(s.eqPresets || []).map(p => [p, p])], s.eq ? s.eqPreset : "", v => send("eq", v)),
         select("Sleep timer" + sleepLeft, [[0, "Off"], [15, "15 min"], [30, "30 min"], [45, "45 min"], [60, "1 hour"], [90, "90 min"]], 0,
           v => send("sleep", Number(v)).then(() => toast(Number(v) ? "Sleeping in " + v + " min" : "Sleep timer off")))),
+      h("h2", { class: "section", text: "Theme" }),
+      themePicker(),
+      h("p", { class: "note", text: "The computer's Omarchy theme. CymtX here and on the computer follows it; picking one here switches the whole computer." }),
       h("h2", { class: "section", text: "Look" }),
       h("div", { class: "group" },
         select("Visual", [["off", "Off (the cover)"], ...V.MODES.map(m => [m.id, m.name])], visualMode, v => setVisual(v, false))),
@@ -531,6 +534,37 @@ const VIEWS = {
       h("p", { class: "note", text: `${(s.library || {}).songs || 0} songs · ${(s.library || {}).albums || 0} albums on your computer.` }));
   },
 };
+
+// Every Omarchy theme on the computer, as swatches in its own colours.
+function themePicker() {
+  const grid = h("div", { class: "themes", role: "group", "aria-label": "Theme" },
+    h("p", { class: "empty", text: "Loading themes…" }));
+  let busy = false;
+  get("api/themes").then(d => {
+    const list = d.themes || [];
+    if (!list.length) { grid.replaceChildren(h("p", { class: "empty", text: "No Omarchy themes on the computer." })); return; }
+    grid.replaceChildren(...list.map(t => {
+      const b = h("button", { class: "theme", "aria-pressed": String(!!t.current), "aria-label": t.name + (t.current ? ", current" : "") },
+        h("span", { class: "swatch" }, h("i", {}), h("b", {})),
+        h("span", { class: "name", text: t.name }));
+      // The theme's own colours, only ever #rrggbb from the computer.
+      const hex = c => window.CymtxLook.hexOf(c) || "#000000";
+      b.querySelector(".swatch").style.background = hex(t.background);
+      b.querySelector(".swatch i").style.background = hex(t.accent);
+      b.querySelector(".swatch b").style.background = hex(t.foreground);
+      b.onclick = async () => {
+        if (busy || t.current) return;
+        busy = true;
+        for (const other of grid.querySelectorAll(".theme")) other.setAttribute("aria-pressed", String(other === b));
+        if (await post("theme", { value: t.id })) toast("Switching the computer to " + t.name);
+        else render(true);
+        setTimeout(() => { busy = false; }, 3000);
+      };
+      return b;
+    }));
+  }).catch(() => grid.replaceChildren(h("p", { class: "empty", text: "Couldn't load the themes." })));
+  return grid;
+}
 
 function clockCard(clock) {
   if (!clock || !clock.some(v => v > 0)) return null;
@@ -709,7 +743,7 @@ if ("mediaSession" in navigator) {
 // spectrum comes from CymtX (api/visual) at 30 frames a second for the
 // visual, 15 for the meters alone, and stops when nothing needs it.
 const V = window.CymtxVisual;
-const BG = "#0d0c10";
+let BG = "#0d0c10";
 const CELL = 6;
 const reduce = window.matchMedia("(prefers-reduced-motion: reduce)");
 const pixels = new V.Pixels();
@@ -819,23 +853,36 @@ audio.addEventListener("playing", wake);
 audio.addEventListener("pause", wake);
 
 // ---------- status ----------
-function contrast(hex) {
-  const m = /^#?([0-9a-f]{6})/i.exec(hex || "");
-  if (!m) return null;
-  const n = parseInt(m[1], 16), lin = c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
-  const L = 0.2126 * lin(n >> 16) + 0.7152 * lin((n >> 8) & 255) + 0.0722 * lin(n & 255);
-  return L > 0.18 ? "#14111a" : "#ffffff";
+// The computer's Omarchy theme, on the phone: colours from look.js, kept
+// for the next open so the page starts in them instead of flashing.
+let lookSeen = "";
+function applyLook(theme) {
+  const key = JSON.stringify(theme || {});
+  if (key === lookSeen) return false;
+  lookSeen = key;
+  const look = window.CymtxLook.derive(theme);
+  const rootStyle = document.documentElement.style;
+  for (const [name, value] of Object.entries(look.vars)) rootStyle.setProperty(name, value);
+  rootStyle.colorScheme = look.dark ? "dark" : "light";
+  document.querySelector('meta[name="theme-color"]').content = look.vars["--bg"];
+  document.querySelector('meta[name="color-scheme"]').content = look.dark ? "dark" : "light";
+  BG = look.stage;
+  coloursSeen = "";
+  try { localStorage.setItem("cymtx.look", key); } catch (e) { /* private mode */ }
+  return true;
 }
-let accentSeen = "";
+try { applyLook(JSON.parse(localStorage.getItem("cymtx.look") || "null")); } catch (e) { applyLook(null); }
+let themeSeen = null;
 async function refresh() {
   let d;
   try { d = await get("api/status"); } catch (e) { return; }
   status = d.status || {};
-  if (status.accent && status.accent !== accentSeen) {
-    accentSeen = status.accent;
-    document.documentElement.style.setProperty("--accent", status.accent);
-    document.documentElement.style.setProperty("--on-accent", contrast(status.accent) || "#14111a");
-  }
+  if (status.theme) {
+    applyLook(status.theme);
+    // The theme changed on the computer (or from here): the picker shows it.
+    if (themeSeen !== null && themeSeen !== status.theme.name && tab === "settings" && stacks.settings.length === 1) render(true);
+    themeSeen = status.theme.name;
+  } else if (status.accent) applyLook({ accent: status.accent });
   const colours = [0, 1, 2, 3, 4, 5].map(i => (status.palette || [])[i] || status.accent || "#c792ea").join(" ");
   if (colours !== coloursSeen) { coloursSeen = colours; pixels.setColours(colours.split(" "), BG); still(); }
   onPhone = status.output === "phone";

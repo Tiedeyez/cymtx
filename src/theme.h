@@ -1,6 +1,9 @@
 #pragma once
 
+#include <QElapsedTimer>
 #include <QFileSystemWatcher>
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QObject>
 #include <QProcess>
 #include <QTimer>
@@ -21,6 +24,23 @@ public:
     int radius() const { return m_radius; }
     QStringList palette() const { return m_palette; }
 
+    // The theme as the phone draws it: name, mode ("dark"/"light"),
+    // background, foreground, accent.
+    QJsonObject look() const;
+
+    // Every theme "omarchy theme list" offers, with the colours a picker
+    // shows (id, name, background, foreground, accent, current). The user's
+    // folder wins over Omarchy's on the same id; a theme made for other
+    // hardware is left out, as is any id that isn't a plain folder name.
+    QJsonArray installed() const;
+    static QJsonArray listThemes(const QStringList &roots, const QString &current);
+    // Switches the whole desktop with omarchy-theme-set, for an id from
+    // installed() only. False for anything else, or within 3 s of the last.
+    bool apply(const QString &id);
+    // Test seams: where themes live and which program switches them.
+    void setThemeRoots(const QStringList &roots) { m_roots = roots; }
+    void setThemeTool(const QString &tool) { m_tool = tool; }
+
     static QString readAccent(const QString &path);
     // Six colours from colors.toml; missing ones fall back to the accent.
     static QStringList readPalette(const QString &path, const QString &accent);
@@ -35,6 +55,10 @@ private:
     QString m_directory;
     QString m_accent = "#FFD60A";
     QStringList m_palette;
+    QString m_name, m_mode = "dark", m_background = "#0a0a0d", m_foreground = "#f4f4f7";
+    QStringList m_roots;
+    QString m_tool;
+    QElapsedTimer m_lastApply;
     QFileSystemWatcher m_watcher;
     QTimer m_debounce;
     QString m_hyprctl;
