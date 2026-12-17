@@ -88,6 +88,7 @@ QByteArray Relay::IcyFilter::feed(const QByteArray &bytes) {
 // Everything one request to the relay needs while it streams.
 struct RelaySession {
     QNetworkReply *reply = nullptr;
+    QUrl url;  // where the answer came from (a pinned request's reply names the address, not the host)
     QPointer<QTcpSocket> client;
     RelayTarget target;
     std::unique_ptr<Relay::IcyFilter> filter;
@@ -188,17 +189,11 @@ void RelayServer::serve(QTcpSocket *socket) {
         // A playlist's entries keep the flag, so they are checked here too.
         if (target.publicOnly && !Net::publicHost(target.url))
             return refuse(socket, 502);
-        QNetworkRequest upstream(target.url);
         Net::Headers headers = target.headers;
         if (!range.isEmpty() && !target.icy)
             headers.append(qMakePair(QByteArray("Range"), range));
         if (target.icy)
             headers.append(qMakePair(QByteArray("Icy-MetaData"), QByteArray("1")));
-        // Live radio sends nothing for a while only when it is broken.
-        Net::prepare(upstream, headers, 20000, target.publicOnly);
-        session->reply = m_network->get(upstream);
-        Net::checkRedirects(session->reply);
-        session->reply->setReadBufferSize(ReplyBuffer);
         session->client = socket;
         Relay *relay = m_relay;
 
@@ -218,7 +213,7 @@ void RelayServer::serve(QTcpSocket *socket) {
                 return;
             }
             const QByteArray type = reply->header(QNetworkRequest::ContentTypeHeader).toByteArray();
-            if (looksLikePlaylist(type, reply->url()) && session->target.depth < Relay::MaxPlaylistDepth) {
+            if (looksLikePlaylist(type, session->url) && session->target.depth < Relay::MaxPlaylistDepth) {
                 // Read the whole (small) playlist, then answer with it
                 // rewritten: see finishPlaylist().
                 session->playlist = true;
@@ -275,10 +270,7 @@ void RelayServer::serve(QTcpSocket *socket) {
             }
         };
 
-        connect(session->reply, &QNetworkReply::metaDataChanged, socket, answer);
-        connect(session->reply, &QNetworkReply::readyRead, socket, pump);
-        connect(socket, &QTcpSocket::bytesWritten, session->reply, pump);
-        connect(session->reply, &QNetworkReply::finished, socket, [session, pump, relay] {
+        auto finished = [session, pump, relay] {
             QNetworkReply *reply = session->reply;
             if (!session->answered && session->client && reply->error() != QNetworkReply::NoError) {
                 refuse(session->client, 502);
@@ -293,16 +285,61 @@ void RelayServer::serve(QTcpSocket *socket) {
             }
             if (reply->bytesAvailable() == 0)
                 session->client->disconnectFromHost();
-        });
-        connect(socket, &QObject::destroyed, session->reply, [reply = session->reply] {
-            reply->abort();
-            reply->deleteLater();
-        });
+        };
+        auto wire = [session, socket, answer, pump, finished](QNetworkReply *reply, const QUrl &url, bool settled) {
+            session->reply = reply;
+            session->url = url;
+            reply->setReadBufferSize(ReplyBuffer);
+            connect(reply, &QNetworkReply::metaDataChanged, socket, [session, answer] {
+                session->url = session->target.publicOnly ? session->url : session->reply->url();
+                answer();
+            });
+            connect(reply, &QNetworkReply::readyRead, socket, pump);
+            connect(reply, &QNetworkReply::finished, socket, finished);
+            connect(socket, &QTcpSocket::bytesWritten, reply, pump);
+            connect(socket, &QObject::destroyed, reply, [reply] {
+                reply->abort();
+                reply->deleteLater();
+            });
+            if (!settled)
+                return;
+            // openPublic() hands the reply over once its answer is in.
+            answer();
+            if (reply->bytesAvailable() > 0)
+                pump();
+            if (reply->isFinished())
+                finished();
+        };
+
+        if (target.publicOnly) {
+            Net::Request upstream;
+            upstream.url = target.url;
+            upstream.headers = headers;
+            upstream.timeoutMs = 20000;  // live radio sends nothing for a while only when it is broken
+            upstream.publicOnly = true;
+            Net::openPublic(m_network, upstream, socket, [session, wire](QNetworkReply *reply, const QUrl &url) {
+                if (!session->client) {
+                    if (reply) {
+                        reply->abort();
+                        reply->deleteLater();
+                    }
+                    return;
+                }
+                if (!reply)
+                    return refuse(session->client, 502);
+                wire(reply, url, true);
+            });
+            return;
+        }
+        QNetworkRequest upstream(target.url);
+        // Live radio sends nothing for a while only when it is broken.
+        Net::prepare(upstream, headers, 20000);
+        wire(m_network->get(upstream), target.url, false);
     });
 }
 
 void RelayServer::finishPlaylist(Relay *relay, RelaySession &session) {
-    const QUrl base = session.reply->url();
+    const QUrl base = session.url;
     const RelayTarget parent = session.target;
     auto publish = [relay, parent](const QUrl &url, bool icy) {
         return relay->publish(Relay::childTarget(parent, url, icy));

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QHostAddress>
 #include <QList>
 #include <QObject>
 #include <QPair>
@@ -28,8 +29,7 @@ struct Request {
     qint64 maxBytes = 4 << 20;
     int timeoutMs = 15000;
     // The address came from a public listing or feed (radio, podcasts, an
-    // app's cover art), not from the user: it and every redirect must be a
-    // publicHost().
+    // app's cover art), not from the user: it goes through openPublic().
     bool publicOnly = false;
 };
 
@@ -48,20 +48,38 @@ QByteArray userAgent();
 // http(s) with a host, and no user:password@ in it.
 bool allowedUrl(const QUrl &url);
 
-// Not this computer or the home network: false for localhost, *.local and
-// loopback, private (10/8, 172.16/12, 192.168/16, fc00::/7), link-local,
-// CGNAT/Tailscale (100.64/10) and unspecified addresses.
+// An address on the public internet: false for loopback, private (10/8,
+// 172.16/12, 192.168/16, fc00::/7), link-local, CGNAT/Tailscale (100.64/10),
+// multicast, reserved and unspecified addresses, also when written as an
+// IPv4-mapped, NAT64 or 6to4 IPv6 address.
+bool publicAddress(const QHostAddress &address);
+// What can be told from the address alone: false for localhost, *.local and
+// a literal address that isn't a publicAddress(). A name passes here; what it
+// resolves to is checked by openPublic().
 bool publicHost(const QUrl &url);
-// The tests' servers all listen on 127.0.0.1; they turn the check off.
+// The tests' servers all listen on 127.0.0.1; they allow loopback addresses.
 void allowLocalSources(bool allowed);
+// Tests only: answers name lookups in place of DNS.
+void setResolverForTests(std::function<QList<QHostAddress>(const QString &host)> resolver);
 
 // A header value can't carry a line break into the request.
 bool cleanHeader(const QByteArray &name, const QByteArray &value);
 
-// Applies the limits above to a request built elsewhere (the relay uses it).
-// A publicOnly request's redirects wait for checkRedirects() on its reply.
-void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs, bool publicOnly = false);
-void checkRedirects(QNetworkReply *reply);
+// Applies the limits above to a request built elsewhere (the relay uses it)
+// for an address the user gave. Not for a publicOnly one: see openPublic().
+void prepare(QNetworkRequest &request, const Headers &headers, int timeoutMs);
+
+// A publicOnly request. The host of the address, and of every redirect, is
+// looked up; every address it names must be a publicAddress(), and the
+// connection goes to one of those checked addresses (the name still goes in
+// the Host header and the TLS check), so a second, different DNS answer
+// can't send it anywhere else. Redirects are followed here: at most five,
+// never from https down to http, never off a signed-in server's origin.
+// `ready` runs on `context`'s thread with the first answer that isn't a
+// redirect (it may already be finished) and the address it came from, or
+// with a null reply if the request was refused.
+void openPublic(QNetworkAccessManager *network, const Request &request, QObject *context,
+                std::function<void(QNetworkReply *reply, const QUrl &url)> ready);
 
 // GUI thread: one shared manager.
 QNetworkAccessManager *manager();

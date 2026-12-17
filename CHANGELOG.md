@@ -3,6 +3,21 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
+## 1.3.3 (2026-12-17)
+
+A security release, found by the Omarchy marketplace's review of 1.3.2.
+
+- **A station's name is checked for where it really leads.** 1.3.2 refused
+  radio and podcast addresses written as a private address, but a name was
+  let through and looked up later, so a name pointing at your router or this
+  computer still got there. Now every name from a station listing or a
+  podcast feed is looked up first, every address it gives must be on the
+  public internet, and CymtX connects to the address it checked, so a second,
+  different answer from the name's DNS can't send it anywhere else. Every
+  redirect gets the same check before it is followed.
+- Multicast, reserved and benchmark ranges are refused too, and so are
+  private addresses written as NAT64 or 6to4 IPv6 addresses.
+
 ## 1.3.2 (2026-12-10)
 
 Another security release found with [Tend](https://github.com/Tiedeyez/tend):

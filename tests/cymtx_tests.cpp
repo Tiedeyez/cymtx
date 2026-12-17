@@ -24,6 +24,7 @@
 #include <QJsonObject>
 #include <QProcess>
 #include <QSet>
+#include <QHostAddress>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -147,6 +148,7 @@ public:
     int icyInterval = 0;
     QByteArray icyTitle;
     QStringList ranges;         // Range headers seen
+    QStringList hosts;          // Host headers seen
     QStringList paths;
     std::mutex lock;
 
@@ -189,6 +191,10 @@ private:
                 const QByteArray t = l.trimmed();
                 if (t.toLower().startsWith("range:"))
                     range = t.mid(6).trimmed();
+                if (t.toLower().startsWith("host:")) {
+                    std::lock_guard g(lock);
+                    hosts << QString::fromLatin1(t.mid(5).trimmed());
+                }
                 if (!requiredHeader.isEmpty() && t == requiredHeader)
                     authorised = true;
             }
@@ -4080,6 +4086,122 @@ private slots:
         Net::Request typed;
         typed.url = QUrl(local.url("/song"));
         QCOMPARE(Net::fetchBlocking(typed).status, 200);
+    }
+
+    // A name is only as public as what it resolves to (marketplace review of
+    // 1.3.2): every address must be public, the connection goes to the
+    // address that was checked, and every redirect is resolved and checked
+    // the same way.
+    void listingAddressesAreCheckedAfterTheyResolve() {
+        QStringList asked;
+        int rebinds = 0;
+        Net::setResolverForTests([&](const QString &host) -> QList<QHostAddress> {
+            asked << host;
+            if (host == "radio.test")
+                return {QHostAddress::LocalHost};
+            if (host == "rebind.test")  // public the first time, the router after
+                return {rebinds++ == 0 ? QHostAddress::LocalHost : QHostAddress("192.168.1.1")};
+            if (host == "lan.test")
+                return {QHostAddress("10.0.0.5")};
+            if (host == "mixed.test")
+                return {QHostAddress::LocalHost, QHostAddress("192.168.1.1")};
+            if (host == "nat64.test")
+                return {QHostAddress("64:ff9b::c0a8:101")};  // 192.168.1.1 through a NAT64 gateway
+            return {};
+        });
+        struct Restore {
+            ~Restore() { Net::setResolverForTests(nullptr); }
+        } restore;
+        TestHttpServer server;
+        server.body = "hello";
+        const QString port = QString::number(QUrl(server.url()).port());
+        auto get = [](const QString &address) {
+            Net::Request r;
+            r.url = QUrl(address);
+            r.publicOnly = true;
+            return r;
+        };
+
+        // A name that resolves to the home network, partly or through NAT64,
+        // is never connected to.
+        for (const QString host : {"lan.test", "mixed.test", "nat64.test", "nowhere.test"}) {
+            QVERIFY2(!Net::fetchBlocking(get("http://" + host + ":" + port + "/song")).ok(), qPrintable(host));
+            bool answered = false, ok = true;
+            QObject context;
+            Net::fetch(get("http://" + host + ":" + port + "/song"), &context, [&](const Net::Reply &reply) {
+                answered = true;
+                ok = reply.ok();
+            });
+            QTRY_VERIFY_WITH_TIMEOUT(answered, 5000);
+            QVERIFY2(!ok, qPrintable(host));
+        }
+        {
+            std::lock_guard g(server.lock);
+            QVERIFY2(server.paths.isEmpty(), qPrintable(server.paths.join(' ')));
+        }
+
+        // A public one is reached at the address that was checked, under its own name.
+        const Net::Reply reply = Net::fetchBlocking(get("http://radio.test:" + port + "/song"));
+        QCOMPARE(reply.status, 200);
+        QCOMPARE(reply.body, QByteArray("hello"));
+        QCOMPARE(reply.finalUrl.host(), QString("radio.test"));
+        {
+            std::lock_guard g(server.lock);
+            QCOMPARE(server.hosts.last(), "radio.test:" + port);
+        }
+
+        // DNS that changes its answer after the check can't move the request:
+        // it is looked up once, and the connection goes to that answer.
+        asked.clear();
+        QCOMPARE(Net::fetchBlocking(get("http://rebind.test:" + port + "/song")).status, 200);
+        QCOMPARE(asked, QStringList{"rebind.test"});
+
+        // Each redirect is resolved and checked like the first address.
+        server.redirects.insert("/to-lan", "http://lan.test:" + port + "/song");
+        server.redirects.insert("/to-radio", "http://radio.test:" + port + "/song");
+        asked.clear();
+        QVERIFY(!Net::fetchBlocking(get("http://radio.test:" + port + "/to-lan")).ok());
+        QVERIFY(asked.contains("lan.test"));
+        const Net::Reply moved = Net::fetchBlocking(get("http://127.0.0.1:" + port + "/to-radio"));
+        QCOMPARE(moved.status, 200);
+        QCOMPARE(moved.finalUrl.host(), QString("radio.test"));
+        // More than five redirects is refused.
+        for (int i = 0; i < 6; ++i)
+            server.redirects.insert(QString("/loop%1").arg(i), "http://radio.test:" + port + QString("/loop%1").arg(i + 1));
+        QVERIFY(!Net::fetchBlocking(get("http://radio.test:" + port + "/loop0")).ok());
+        {
+            std::lock_guard g(server.lock);
+            QVERIFY(!server.paths.contains("/loop6"));
+        }
+
+        // The relay, which plays radio and podcasts, goes the same way.
+        auto relayed = [&](const QString &address) {
+            RelayTarget t;
+            t.url = QUrl(address);
+            t.publicOnly = true;
+            Net::Request local;
+            local.url = QUrl(Relay::instance()->publish(t));
+            return Net::fetchBlocking(local);
+        };
+        QCOMPARE(relayed("http://radio.test:" + port + "/song").body, QByteArray("hello"));
+        QCOMPARE(relayed("http://lan.test:" + port + "/song").status, 502);
+        QCOMPARE(relayed("http://radio.test:" + port + "/to-lan").status, 502);
+        QCOMPARE(relayed("http://127.0.0.1:" + port + "/to-radio").body, QByteArray("hello"));
+    }
+
+    void publicAddressesAreThePublicInternet() {
+        Net::allowLocalSources(false);
+        struct Restore {
+            ~Restore() { Net::allowLocalSources(true); }
+        } restore;
+        for (const char *address : {"127.0.0.1", "10.1.2.3", "172.16.0.1", "192.168.0.1", "100.64.0.1", "169.254.169.254",
+                                    "0.0.0.0", "192.0.0.8", "198.18.0.1", "224.0.0.251", "240.0.0.1", "255.255.255.255",
+                                    "::", "::1", "fd00::1", "fe80::1", "fec0::1", "ff02::1", "::ffff:10.0.0.1",
+                                    "64:ff9b::a00:1", "2002:c0a8:101::1"})
+            QVERIFY2(!Net::publicAddress(QHostAddress(QString::fromLatin1(address))), address);
+        for (const char *address : {"8.8.8.8", "1.1.1.1", "172.32.0.1", "100.128.0.1", "2606:4700::1111",
+                                    "64:ff9b::808:808", "2002:808:808::1"})
+            QVERIFY2(Net::publicAddress(QHostAddress(QString::fromLatin1(address))), address);
     }
 
     void radioSearchesFavouritesAndPlaysThroughTheRelay() {

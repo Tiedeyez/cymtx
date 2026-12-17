@@ -186,6 +186,17 @@ most five redirects (never from https to http), and is sent with the
 User-Agent `CymtX/<version> (+https://github.com/Tiedeyez/cymtx)`.
 Everything a server sends is shown as plain text.
 
+**Addresses from a listing or a feed** (radio stations and their logos,
+podcast feeds, episodes and art, another app's cover art) never reach this
+computer or your home network. CymtX looks the name up itself, refuses it
+unless every address it resolves to is on the public internet (not
+loopback, private, link-local, CGNAT/Tailscale, multicast or reserved, also
+when written as an IPv4-mapped, NAT64 or 6to4 address), and connects to the
+address it checked, with the name kept for the Host header and the TLS
+certificate check. Each redirect is looked up and checked the same way
+before it is followed. Addresses you type yourself (your own server) are
+not limited this way.
+
 **The relay.** Network audio never goes from the internet to ffmpeg
 directly: CymtX fetches it and hands it to ffmpeg through a relay on
 127.0.0.1 (a random port and a random 128-bit path). Server tokens stay in
