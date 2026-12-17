@@ -3,8 +3,8 @@
 # pkgbuild/PKGBUILD). Install with:  makepkg -si   (in this folder)
 # Maintainer: Tiedeyez <84999823+Tiedeyez@users.noreply.github.com>
 pkgname=cymtx
-pkgver=1.3.2
-pkgrel=2
+pkgver=1.3.3
+pkgrel=1
 pkgdesc='Music you can see. A music player for Omarchy: your library, mixed like a DJ would, drawn in sand by its own sound'
 arch=('x86_64' 'aarch64')
 url='https://github.com/Tiedeyez/cymtx'
@@ -22,7 +22,7 @@ makedepends=('git' 'gcc' 'make' 'qt6-shadertools')
 # Pinned to the release tag. After tagging, the tag's commit goes in
 # _commit in a follow-up commit (a commit can't hold its own hash), and
 # prepare() refuses to build if the tag ever points anywhere else.
-_commit='2ff2ddf6c393fd8e4536dac0b83eef34a29d86d5'
+_commit='a47e1f910ad27e288c6300bb720db05062650822'
 source=("cymtx::git+$url.git#tag=v$pkgver")
 sha256sums=('SKIP')
 
