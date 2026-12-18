@@ -123,6 +123,12 @@ clipboard and starts nothing.
   `$OMARCHY_LANGUAGE_FILE` or `~/.config/omarchy/language` (under
   `$XDG_CONFIG_HOME` when set) for the language, and
   `$OMARCHY_PATH/default/i18n/locales.json` for number formats.
+- While the phone remote's Settings lists themes: the folder names in
+  `~/.config/omarchy/themes` and `$OMARCHY_PATH/themes` (at most 300), each
+  one's `colors.toml` for its colours, and for an Omarchy theme that names
+  the machines it is made for (a `hardware` file), that file and
+  `/sys/firmware/devicetree/base/compatible`, so it lists the same themes
+  `omarchy-theme-list` does.
 
 - While the setup is open (the first run, and Ctrl+, after that): the names
   of the files in the folders it offers, to count the songs in each. Those
@@ -151,6 +157,7 @@ the folder you pick.
 | `soloist` (Spotify's player) | While you use Spotify in CymtX: `--pair` once, then the player itself with its control socket on 127.0.0.1 |
 | `tailscale status --json` | When the phone remote starts, to learn your tailnet login and address |
 | `tailscale serve --bg --set-path /cymtx ...` | Only when you press Share to my tailnet (`... off` when you stop sharing) |
+| `omarchy-theme-set <theme>` | Only when you pick a theme in the phone remote's Settings: from `$OMARCHY_PATH/bin` (or `/usr/share/omarchy/bin`, then `/usr/bin`), one argument, which must be one of the theme folders the phone was offered; at most once every three seconds. It changes the whole desktop's theme, as picking it in Omarchy's menu would, and keeps running if CymtX closes |
 
 Each tool is run from `/usr/bin` (then `/bin`, `/usr/local/bin`), and from
 your `PATH` only when it isn't installed there, so an executable placed in a
@@ -278,6 +285,14 @@ the phone is the speaker, how many seconds into its own audio stream the
 frame belongs (the page names its stream with a random word for that).
 No titles, tags or paths. The page closes it when it is hidden, paused,
 or set to hold still.
+
+**Themes from the phone**: the page takes its colours from your current
+Omarchy theme (its name, light or dark, background, text and accent, in
+`api/status`). Settings asks `api/themes` for the installed themes (their
+names and those three colours), through the same address, token and login
+check. Picking one sends its folder name to `api/theme`; CymtX runs
+`omarchy-theme-set` with it only if it is one of the themes it listed, and
+refuses a second switch within three seconds.
 
 **Online lyrics** (the "Turn on online lyrics" button, or
 `cymtx lyrics online on`): when a song starts and no lyrics for it are on

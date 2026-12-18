@@ -3,6 +3,27 @@
 CymtX follows [semantic versioning](https://semver.org). Each release has
 notes on its GitHub release page as well.
 
+## 1.4.0 (2026-12-17)
+
+- **Four new visuals**, drawn the same on the computer and the phone, each a
+  small simulation the music runs. **Ember**: a fire whose bed flares where
+  the music is loud, bass in the middle; louder music burns taller.
+  **Pond**: water lit from the side; each beat drops a stone where the
+  loudest part of the music sits, and the highs keep a light rain going.
+  **Lava**: seven soft blobs, one for each part of the spectrum, swelling
+  with it and merging where they meet. **Colony**: the Game of Life, seeded
+  on the beat where the music is loudest, young cells bright and dying ones
+  trailing off. They run at a fixed pace, so they move the same at 30
+  frames a second on a phone and at 144 on a fast monitor. V, the phone's
+  tap on the cover and `cymtx visual ember|pond|lava|colony` reach them.
+- **The phone wears your theme.** The phone remote takes its background,
+  surfaces, text and accent from the computer's Omarchy theme (text kept at
+  7:1 contrast on every theme), and Settings there lists your installed
+  themes: pick one and the computer switches to it. CymtX runs
+  `omarchy-theme-set` only with a theme it listed itself, as one argument,
+  at most once every three seconds (DISCLOSURE.md, "Processes it starts").
+- docs/REVIEW.md now describes the 1.3.3 address check.
+
 ## 1.3.3 (2026-12-17)
 
 A security release, found by the Omarchy marketplace's review of 1.3.2.

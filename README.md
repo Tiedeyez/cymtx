@@ -96,7 +96,16 @@ checked against the source.
   deck made of light and energy: every edge a line of light with faint
   x-ray lines of the parts behind, the grooves carrying the spectrum, a
   shockwave on each beat, the album cover turning on the label as light,
-  and the tonearm following the song). And **Cymatics**, the one CymtX is named for and
+  and the tonearm following the song). Four more that are small
+  simulations the music runs: **Ember** (a fire whose bed flares where the
+  music is loud, bass in the middle; louder music burns taller), **Pond**
+  (water lit from the side: each beat drops a stone where the loudest part
+  of the music sits, and the highs keep a light rain going), **Lava** (seven
+  soft blobs, one for each part of the spectrum, swelling with it and
+  merging where they meet) and **Colony** (the Game of Life, seeded on the
+  beat where the music is loudest, young cells bright and dying ones
+  trailing off). They move at the same pace on a phone and on a fast
+  monitor. And **Cymatics**, the one CymtX is named for and
   the one it opens with.
   In Now Playing, the active visual fills the window behind the song and
   lyrics; a soft window-colour scrim keeps the text at WCAG AAA contrast.
@@ -261,7 +270,8 @@ and the visuals included) unless it says otherwise. See
   then. **Play on this phone** makes the phone the speaker: the same mix,
   about two seconds behind, with lock screen controls. Now Playing there
   has the pixel visuals too (tap the cover to change), in time with what
-  the phone hears.
+  the phone hears. The page wears your Omarchy theme, and Settings there
+  lists your installed themes: pick one and the computer switches to it.
 - **Sound panel**: choose the output (remembered; it comes back when the
   device does), mono for one earbud, and speed from 0.5x to 2x with the
   pitch kept.
@@ -377,7 +387,7 @@ cymtx status                     # what is playing and the library scan; --json 
 cymtx add song.flac ; cymtx playnext ~/Music/Other
 cymtx next ; cymtx pause ; cymtx seek +30 ; cymtx volume 60
 cymtx blend on ; cymtx drift off ; cymtx repeat all ; cymtx sleep 30
-cymtx visual hologram            # switch the visual (next, previous, or one of the twelve by name)
+cymtx visual hologram            # switch the visual (next, previous, or one of the sixteen by name)
 cymtx lyrics                     # the words of the song playing, the sung line marked
 cymtx lyrics online on           # look lyrics up on lrclib.net (off by default)
 cymtx lyrics offset +0.3         # this song's lyrics 0.3 s earlier
